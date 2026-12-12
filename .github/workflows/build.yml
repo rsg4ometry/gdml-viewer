@@ -49,6 +49,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          components: rustfmt, clippy
           targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
@@ -60,6 +61,13 @@ jobs:
 
       - name: Type-check frontend
         run: npm run typecheck
+
+      - name: Check Rust formatting and lints
+        if: startsWith(matrix.platform, 'ubuntu')
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
 
       - name: Backend tests
         working-directory: src-tauri

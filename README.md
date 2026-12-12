@@ -230,6 +230,12 @@ scripts/licenses.ts      Vite plugin: lists the licenses of the shipped Rust cra
 * **Linux:** if the window stays blank or WebGL fails (seen with some NVIDIA
   drivers and WebKitGTK), start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
+## Contributing
+
+Bug reports, problem geometry files and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to report a bug, set up a
+development build and run the checks.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

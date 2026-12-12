@@ -1,6 +1,6 @@
 [package]
 name = "gdml-viewer"
-version = "0.1.0"
+version = "0.1.1"
 description = "Cross-platform 3D viewer for GDML (Geant4) geometry, powered by rsg4ometry"
 license = "MIT"
 edition = "2021"

@@ -6,18 +6,23 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Divider,
+  FormControlLabel,
   IconButton,
   Stack,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { volumeDetails, volumeProperties } from "../api";
-import { useViewer } from "../state/store";
-import type { VolumeDetails, VolumeProperties } from "../types";
+import { shortcutLabel } from "../shortcuts";
+import { subtree, useViewer } from "../state/store";
+import type { RenderMode, VolumeDetails, VolumeProperties } from "../types";
 import { KV } from "./InfoPanel";
 
 const n = (v: number, digits = 6) => {
@@ -102,6 +107,7 @@ export default function PropertiesPanel() {
         <Chip size="small" label={`depth ${node.depth}`} variant="outlined" />
         {details?.reflected && <Chip size="small" label="reflected" color="warning" variant="outlined" />}
       </Stack>
+      <VolumeStyle id={selected} />
       {node.error && <Alert severity="error">{node.error}</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       {!details && !error && <CircularProgress size={20} />}
@@ -163,6 +169,45 @@ export default function PropertiesPanel() {
             </Button>
           )}
         </>
+      )}
+    </Box>
+  );
+}
+
+/** The selected volume's own style: solid, transparent, wireframe or the common one. */
+function VolumeStyle({ id }: { id: number }) {
+  const own = useViewer((s) => s.volumeStyles.get(id) ?? null);
+  const common = useViewer((s) => s.renderMode);
+  const children = useViewer((s) => s.children);
+  const setVolumeStyle = useViewer((s) => s.setVolumeStyle);
+  const [withDaughters, setWithDaughters] = useState(false);
+  const hasDaughters = (children[id]?.length ?? 0) > 0;
+  const apply = (mode: RenderMode | null) => setVolumeStyle(withDaughters ? subtree(children, id) : [id], mode);
+  return (
+    <Box sx={{ mb: 1 }}>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+        <Typography variant="caption" color="text.secondary">
+          Style
+        </Typography>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={own ?? "default"}
+          onChange={(_, v: RenderMode | "default" | null) => v && apply(v === "default" ? null : v)}
+          sx={{ flex: 1, "& .MuiToggleButton-root": { py: 0.25, px: 0.75, fontSize: 12, textTransform: "none", flex: 1 } }}
+        >
+          <ToggleButton value="default" title={`Use the common style (${common}) (${shortcutLabel("styleDefault")})`}>Common</ToggleButton>
+          <ToggleButton value="solid" title={`Solid (${shortcutLabel("styleSolid")})`}>Solid</ToggleButton>
+          <ToggleButton value="transparent" title={`Transparent (${shortcutLabel("styleTransparent")})`}>Transp.</ToggleButton>
+          <ToggleButton value="wireframe" title={`Wireframe (${shortcutLabel("styleWireframe")})`}>Wire</ToggleButton>
+        </ToggleButtonGroup>
+      </Stack>
+      {hasDaughters && (
+        <FormControlLabel
+          sx={{ ml: 0 }}
+          control={<Checkbox size="small" sx={{ p: 0.25, mr: 0.5 }} checked={withDaughters} onChange={(e) => setWithDaughters(e.target.checked)} />}
+          label={<Typography variant="caption">Apply to the daughters too</Typography>}
+        />
       )}
     </Box>
   );

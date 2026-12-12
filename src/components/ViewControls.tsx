@@ -3,6 +3,7 @@ import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import TuneIcon from "@mui/icons-material/Tune";
 import {
   Box,
+  Button,
   Collapse,
   Divider,
   FormControlLabel,
@@ -40,6 +41,7 @@ export default function ViewControls() {
   const open = st.showDisplayPanel;
   const setOpen = (v: boolean) => st.set({ showDisplayPanel: v });
   const maxDepth = st.scene?.meta.stats.maxDepth ?? 0;
+  const styled = st.volumeStyles.size;
 
   return (
     <Paper elevation={4} sx={{ position: "absolute", top: 12, right: 12, width: 260, maxHeight: "calc(100% - 24px)", overflow: "auto", zIndex: 2, opacity: 0.96 }}>
@@ -55,18 +57,47 @@ export default function ViewControls() {
       <Collapse in={open}>
         <Divider />
         <Stack spacing={1.25} sx={{ p: 1.5 }}>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            fullWidth
-            value={st.renderMode}
-            onChange={(_, v: RenderMode | null) => v && st.set({ renderMode: v })}
-          >
-            <ToggleButton value="solid">Solid</ToggleButton>
-            <ToggleButton value="transparent">Transparent</ToggleButton>
-            <ToggleButton value="wireframe">Wire</ToggleButton>
-          </ToggleButtonGroup>
-          {st.renderMode === "transparent" && (
+          <Box>
+            <Typography variant="caption" color="text.secondary">
+              {styled ? "Style of the other volumes (1 2 3)" : "Style (1 2 3)"}
+            </Typography>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              fullWidth
+              value={st.renderMode}
+              onChange={(_, v: RenderMode | null) => v && st.set({ renderMode: v })}
+            >
+              <ToggleButton value="solid">Solid</ToggleButton>
+              <ToggleButton value="transparent">Transparent</ToggleButton>
+              <ToggleButton value="wireframe">Wire</ToggleButton>
+            </ToggleButtonGroup>
+            {styled > 0 && (
+              <Box sx={{ display: "flex", alignItems: "center", mt: 0.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+                  {styled.toLocaleString()} volume{styled === 1 ? " has its" : "s have their"} own style
+                </Typography>
+                <Tooltip title={`Every volume in the style above (${shortcutLabel("resetStyles")})`}>
+                  <Button size="small" sx={{ py: 0, minWidth: 0 }} onClick={() => st.setAllStyles(st.renderMode)}>
+                    Reset
+                  </Button>
+                </Tooltip>
+              </Box>
+            )}
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", mt: 0.5 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ flex: 1, whiteSpace: "nowrap" }}>
+                Set all
+              </Typography>
+              {(["solid", "transparent", "wireframe"] as const).map((m) => (
+                <Tooltip key={m} title={`Make every volume ${m === "wireframe" ? "a wireframe" : m}, clearing per-volume styles`}>
+                  <Button size="small" variant="outlined" sx={{ py: 0, px: 0.75, minWidth: 0, fontSize: 12 }} onClick={() => st.setAllStyles(m)}>
+                    {m === "wireframe" ? "Wire" : m[0].toUpperCase() + m.slice(1)}
+                  </Button>
+                </Tooltip>
+              ))}
+            </Stack>
+          </Box>
+          {(st.renderMode === "transparent" || [...st.volumeStyles.values()].includes("transparent")) && (
             <LabeledSlider
               label="Opacity ({ })"
               value={st.opacity}

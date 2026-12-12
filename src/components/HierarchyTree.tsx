@@ -8,6 +8,7 @@ import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import {
   Box,
   Button,
+  Divider,
   IconButton,
   InputAdornment,
   ListItemText,
@@ -323,6 +324,7 @@ const TreeRow = memo(function TreeRow(props: {
   const visible = useViewer((s) => isNodeVisible(node, s.hidden, s.hiddenMaterials, s.displayDepth));
   const ownHidden = useViewer((s) => s.hidden.has(node.id));
   const color = useViewer((s) => s.coloring?.nodeColors[node.id]);
+  const style = useViewer((s) => s.volumeStyles.get(node.id));
   const select = useViewer((s) => s.select);
   const setHidden = useViewer((s) => s.setHidden);
   const requestFit = useViewer((s) => s.requestFit);
@@ -383,7 +385,21 @@ const TreeRow = memo(function TreeRow(props: {
       >
         {ownHidden ? <VisibilityOffIcon sx={{ fontSize: 16 }} /> : <VisibilityIcon sx={{ fontSize: 16 }} />}
       </IconButton>
-      <Box sx={{ width: 10, height: 10, borderRadius: "2px", bgcolor: color, mx: 0.75, flexShrink: 0 }} />
+      <Box
+        title={style ? `Own style: ${style}` : undefined}
+        sx={{
+          width: 10,
+          height: 10,
+          borderRadius: "2px",
+          mx: 0.75,
+          flexShrink: 0,
+          // the swatch shows a volume's own style: filled, faded or outlined
+          ...(style === "wireframe"
+            ? { border: 2, borderColor: color }
+            : { bgcolor: color, opacity: style === "transparent" ? 0.45 : 1 }),
+          ...(style ? { outline: 1, outlineStyle: "solid", outlineColor: "text.primary", outlineOffset: "1px" } : {}),
+        }}
+      />
       <Typography variant="body2" component="span" sx={{ fontSize: 13, flexShrink: 0 }} title={node.path}>
         {node.name}
       </Typography>
@@ -439,6 +455,23 @@ function NodeMenu(props: { menu: { x: number; y: number; id: number } | null; on
       <MenuItem dense onClick={act(() => st.setHidden(sameLogical(), false))}>
         <ListItemText>Show all "{node.logical}"</ListItemText>
       </MenuItem>
+      <Divider />
+      {(["solid", "transparent", "wireframe"] as const).map((m) => (
+        <MenuItem key={m} dense selected={st.volumeStyles.get(menu.id) === m} onClick={act(() => st.setVolumeStyle([menu.id], m))}>
+          <ListItemText>Show {m === "wireframe" ? "as a wireframe" : m}</ListItemText>
+        </MenuItem>
+      ))}
+      {st.volumeStyles.has(menu.id) && (
+        <MenuItem dense onClick={act(() => st.setVolumeStyle([menu.id], null))}>
+          <ListItemText>Use the common style</ListItemText>
+        </MenuItem>
+      )}
+      {st.children[menu.id].length > 0 && (
+        <MenuItem dense onClick={act(() => st.setVolumeStyle(sub(), st.volumeStyles.get(menu.id) ?? null))}>
+          <ListItemText>Give the daughters this style</ListItemText>
+        </MenuItem>
+      )}
+      <Divider />
       <MenuItem dense onClick={act(() => void navigator.clipboard?.writeText(node.path))}>
         <ListItemText>Copy path</ListItemText>
       </MenuItem>

@@ -58,6 +58,11 @@ click **More info**, then **Run anyway**.
   computes the solid volume, its mass and the mass including daughters.
 * Display: solid, transparent (with an opacity slider) or wireframe rendering;
   a depth limit; preset camera views; axes, grid and a view gizmo.
+* Per-volume styles: draw any volume solid, transparent or as a wireframe,
+  whatever the others use, to make it stand out. Set it in the properties
+  panel (optionally for the daughters too), from the tree's context menu or
+  with Alt+1/2/3. The tree marks volumes with their own style. The "Set all"
+  buttons make every volume solid, transparent or wireframe in one go.
 * Cut planes: up to three at once, one along each axis, each with its own
   position and side. With two or more, either everything on the cut side of
   any plane is removed, or (corner mode) only the corner on the cut side of
@@ -146,9 +151,14 @@ between the toolbar, panels and controls.
 
 | Key | Action |
 |---|---|
-| `1` | Solid rendering |
-| `2` | Transparent rendering |
-| `3` | Wireframe rendering |
+| `1` | Solid (volumes without their own style) |
+| `2` | Transparent (volumes without their own style) |
+| `3` | Wireframe (volumes without their own style) |
+| `Alt/Option+1` | Make the selection solid |
+| `Alt/Option+2` | Make the selection transparent |
+| `Alt/Option+3` | Make the selection a wireframe |
+| `Alt/Option+0` | Selection back to the common style |
+| `Ctrl/Cmd+Alt/Option+0` | Clear all per-volume styles |
 | `{` | Less opaque (transparent mode) |
 | `}` | More opaque (transparent mode) |
 | `C` | Colour by the next criterion |

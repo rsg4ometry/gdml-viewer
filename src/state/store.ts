@@ -32,7 +32,10 @@ interface ViewerState {
   /** Volumes flagged e.g. by the overlap checker. */
   highlighted: number[];
 
+  /** Style of every volume without one of its own. */
   renderMode: RenderMode;
+  /** Styles set for individual volumes, by node id. */
+  volumeStyles: Map<number, RenderMode>;
   opacity: number;
   cuts: Record<Axis, CutPlane>;
   /** The plane moved and flipped by the keyboard. */
@@ -69,6 +72,10 @@ interface ViewerState {
   setMaterialsVisible: (visible: boolean) => void;
   setMaterialColor: (name: string, color: string) => void;
   setCut: (axis: Axis, change: Partial<CutPlane>) => void;
+  /** Sets (or with null, clears) the style of the given volumes. */
+  setVolumeStyle: (ids: number[], mode: RenderMode | null) => void;
+  /** One style for every volume: sets the default and clears per-volume styles. */
+  setAllStyles: (mode: RenderMode) => void;
   toggleCuts: () => void;
   setColorBy: (mode: ColorBy) => void;
   cycleColorBy: (step: 1 | -1) => void;
@@ -99,6 +106,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
   highlighted: [],
 
   renderMode: "transparent",
+  volumeStyles: new Map(),
   opacity: 0.45,
   cuts: {
     x: { enabled: false, position: 0.5, flip: false },
@@ -127,7 +135,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const prev = get().scene;
     prev?.geometries.forEach((g) => g.dispose());
     if (!scene) {
-      set({ scene: null, children: [], selected: null, highlighted: [], coloring: null });
+      set({ scene: null, children: [], selected: null, highlighted: [], coloring: null, volumeStyles: new Map() });
       return;
     }
     const nodes = scene.meta.nodes;
@@ -142,6 +150,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
       children,
       hidden,
       hiddenMaterials: new Set(),
+      volumeStyles: new Map(),
       materialColors,
       // custom category colours are kept across reloads of the same file
       coloring: computeColoring(scene, get().colorBy, materialColors, get().customColors[get().colorBy] ?? {}),
@@ -181,6 +190,12 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const materialColors = { ...get().materialColors, [name]: color };
     set({ materialColors, coloring: recolor({ ...get(), materialColors }) });
   },
+  setVolumeStyle: (ids, mode) => {
+    const volumeStyles = new Map(get().volumeStyles);
+    for (const id of ids) (mode ? volumeStyles.set(id, mode) : volumeStyles.delete(id));
+    set({ volumeStyles });
+  },
+  setAllStyles: (renderMode) => set({ renderMode, volumeStyles: new Map() }),
   setCut: (axis, change) =>
     set({ cuts: { ...get().cuts, [axis]: { ...get().cuts[axis], ...change } }, activeCut: axis, suspendedCuts: [] }),
   toggleCuts: () => {
@@ -266,6 +281,11 @@ export function ancestors(nodes: NodeInfo[], id: number): number[] {
     p = nodes[p].parent;
   }
   return out.reverse();
+}
+
+/** The style a volume is drawn with. */
+export function styleOf(id: number, volumeStyles: Map<number, RenderMode>, renderMode: RenderMode): RenderMode {
+  return volumeStyles.get(id) ?? renderMode;
 }
 
 export function isNodeVisible(

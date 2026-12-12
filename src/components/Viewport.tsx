@@ -6,8 +6,8 @@ import * as THREE from "three";
 import { saveBytes } from "../api";
 import { type CapMesh, computeCaps, nodeBoxes } from "../caps";
 import { HIGHLIGHT_COLOR, SELECTION_COLOR } from "../colors";
-import { AXES, isNodeVisible, useViewer, type ViewDirection } from "../state/store";
-import type { Axis, NodeInfo } from "../types";
+import { AXES, isNodeVisible, styleOf, useViewer, type ViewDirection } from "../state/store";
+import type { Axis, NodeInfo, RenderMode } from "../types";
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -83,37 +83,32 @@ function isCutAway(clip: Clipping, p: THREE.Vector3): boolean {
 function SceneContent() {
   const scene = useViewer((s) => s.scene);
   const renderMode = useViewer((s) => s.renderMode);
+  const volumeStyles = useViewer((s) => s.volumeStyles);
   const opacity = useViewer((s) => s.opacity);
   const clipping = useClipping();
   const invalidate = useThree((s) => s.invalidate);
 
-  // Lit, flat-shaded surfaces for solid/transparent modes; unlit lines for
-  // wireframe (flat shading derives normals per face, which lines lack).
-  const lit = useMemo(
-    () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, flatShading: true, metalness: 0.1, roughness: 0.7 }),
-    [],
-  );
-  const wire = useMemo(() => new THREE.MeshBasicMaterial({ wireframe: true }), []);
-  useEffect(
-    () => () => {
-      lit.dispose();
-      wire.dispose();
-    },
-    [lit, wire],
-  );
+  // Lit, flat-shaded surfaces for the solid and transparent styles; unlit
+  // lines for wireframe (flat shading derives normals per face, which lines
+  // lack).
+  const materials = useMemo<Record<RenderMode, THREE.Material>>(() => {
+    const lit = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, flatShading: true, metalness: 0.1, roughness: 0.7 });
+    return {
+      solid: lit(),
+      transparent: Object.assign(lit(), { transparent: true, depthWrite: false }),
+      wireframe: new THREE.MeshBasicMaterial({ wireframe: true }),
+    };
+  }, []);
+  useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
   useEffect(() => {
-    lit.transparent = renderMode === "transparent";
-    lit.opacity = renderMode === "transparent" ? opacity : 1;
-    lit.depthWrite = renderMode !== "transparent";
-    lit.clippingPlanes = clipping.planes;
-    wire.clippingPlanes = clipping.planes;
-    lit.clipIntersection = clipping.intersection;
-    wire.clipIntersection = clipping.intersection;
-    lit.needsUpdate = true;
-    wire.needsUpdate = true;
+    materials.transparent.opacity = opacity;
+    for (const m of Object.values(materials)) {
+      m.clippingPlanes = clipping.planes;
+      m.clipIntersection = clipping.intersection;
+      m.needsUpdate = true;
+    }
     invalidate();
-  }, [lit, wire, renderMode, opacity, clipping, invalidate]);
-  const material = renderMode === "wireframe" ? wire : lit;
+  }, [materials, opacity, clipping, invalidate]);
 
   const groups = useMemo(() => {
     if (!scene) return [];
@@ -127,19 +122,37 @@ function SceneContent() {
     return [...byGeometry.entries()];
   }, [scene]);
 
+  // one instanced mesh per mesh and style in use
+  const batches = useMemo(() => {
+    const out: { gid: number; mode: RenderMode; ids: number[] }[] = [];
+    for (const [gid, ids] of groups) {
+      if (!volumeStyles.size) {
+        out.push({ gid, mode: renderMode, ids });
+        continue;
+      }
+      const byMode = new Map<RenderMode, number[]>();
+      for (const id of ids) {
+        const mode = styleOf(id, volumeStyles, renderMode);
+        (byMode.get(mode) ?? byMode.set(mode, []).get(mode)!).push(id);
+      }
+      for (const [mode, mids] of byMode) out.push({ gid, mode, ids: mids });
+    }
+    return out;
+  }, [groups, volumeStyles, renderMode]);
+
   const groupRef = useRef<THREE.Group>(null);
   if (!scene) return null;
   return (
     <group ref={groupRef}>
       <Picker target={groupRef} clip={clipping} />
-      {renderMode !== "wireframe" && <Caps />}
-      {groups.map(([gid, ids]) => (
+      <Caps />
+      {batches.map(({ gid, mode, ids }) => (
         <InstancedVolumes
-          key={`${scene.meta.generation}:${gid}`}
+          key={`${scene.meta.generation}:${gid}:${mode}:${ids.length}`}
           geometry={scene.geometries[gid]}
           ids={ids}
           nodes={scene.meta.nodes}
-          material={material}
+          material={materials[mode]}
         />
       ))}
     </group>
@@ -201,20 +214,28 @@ function Caps() {
   const displayDepth = useViewer((s) => s.displayDepth);
   const nodeColors = useViewer((s) => s.coloring?.nodeColors);
   const renderMode = useViewer((s) => s.renderMode);
+  const volumeStyles = useViewer((s) => s.volumeStyles);
   const opacity = useViewer((s) => s.opacity);
   const box = useSceneBox();
   const clipping = useClipping();
   const invalidate = useThree((s) => s.invalidate);
   const boxes = useMemo(() => (scene ? nodeBoxes(scene) : []), [scene]);
 
-  const visible = useMemo(
-    () => (scene ? scene.meta.nodes.filter((n) => isNodeVisible(n, hidden, hiddenMaterials, displayDepth)).map((n) => n.id) : []),
-    [scene, hidden, hiddenMaterials, displayDepth],
-  );
+  // visible volumes that get caps, by style (wireframes get none)
+  const visible = useMemo(() => {
+    const out = { solid: [] as number[], transparent: [] as number[] };
+    if (!scene) return out;
+    for (const n of scene.meta.nodes) {
+      if (!isNodeVisible(n, hidden, hiddenMaterials, displayDepth)) continue;
+      const mode = styleOf(n.id, volumeStyles, renderMode);
+      if (mode !== "wireframe") out[mode].push(n.id);
+    }
+    return out;
+  }, [scene, hidden, hiddenMaterials, displayDepth, volumeStyles, renderMode]);
 
   // Recompute on every change while that is fast; when it is slow (large
   // scenes), wait until the sliders pause and hide the stale caps meanwhile.
-  const [planes, setPlanes] = useState<{ axis: Axis; caps: CapMesh; clip: THREE.Plane[] }[]>([]);
+  const [planes, setPlanes] = useState<{ axis: Axis; solid: CapMesh; transparent: CapMesh; clip: THREE.Plane[] }[]>([]);
   const cost = useRef(0);
   useEffect(() => {
     if (!scene || !enabled || !nodeColors) {
@@ -243,21 +264,26 @@ function Caps() {
       const k = AXES.indexOf(axis);
       const lo = box.min.getComponent(k);
       const c = lo + cuts[axis].position * (box.max.getComponent(k) - lo);
-      const caps = computeCaps(scene, boxes, visible, k, c, (id) => nodeColors[id]);
+      const colorOf = (id: number) => nodeColors[id];
+      const solid = computeCaps(scene, boxes, visible.solid, k, c, colorOf);
+      const transparent = computeCaps(scene, boxes, visible.transparent, k, c, colorOf);
       // A cap is the boundary of the removed region on its plane, so the
       // other planes trim it: outside their removed side normally, inside it
       // for a corner cut.
       const own = on.indexOf(axis);
       const others = clipping.planes.filter((_, i) => i !== own);
-      return { axis, caps, clip: clipping.intersection ? others.map((p) => p.clone().negate()) : others };
+      return { axis, solid, transparent, clip: clipping.intersection ? others.map((p) => p.clone().negate()) : others };
     });
   };
 
   useEffect(() => invalidate(), [planes, invalidate]);
   return (
     <>
-      {planes.map(({ axis, caps, clip }) => (
-        <CapPlane key={axis} caps={caps} clip={clip} transparent={renderMode === "transparent"} opacity={opacity} />
+      {planes.map(({ axis, solid, transparent, clip }) => (
+        <group key={axis}>
+          {solid.faceNodes.length > 0 && <CapPlane caps={solid} clip={clip} transparent={false} opacity={1} />}
+          {transparent.faceNodes.length > 0 && <CapPlane caps={transparent} clip={clip} transparent opacity={opacity} />}
+        </group>
       ))}
     </>
   );

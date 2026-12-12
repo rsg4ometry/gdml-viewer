@@ -22,6 +22,12 @@ the GitHub release (UTC).
   mode removes only the region on the cut side of every plane. Shortcuts:
   Alt+X/Y/Z toggle a plane, S switches them all off and on, `,` and `.`
   move the active plane, Shift+S flips it.
+- Per-volume styles: any volume can be solid, transparent or a wireframe,
+  independently of the others, to highlight it. Set from the properties panel
+  (optionally with its daughters), the tree's context menu or Alt+1/2/3
+  (Alt+0 goes back to the common style). The display controls show how many
+  volumes have their own style, with a Reset button, and "Set all" buttons
+  make every volume solid, transparent or wireframe at once.
 - Caps on cuts (K): the cut faces are filled in the colour of each volume,
   with daughters drawn over their mothers. Clicking a cap selects its volume.
 - Quit with Ctrl+Q (Cmd+Q on macOS) and toggle full screen with F11.

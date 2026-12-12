@@ -35,8 +35,9 @@ click **More info**, then **Run anyway**.
 
 ## Features
 
-* Open a file with a dialog, by dragging it onto the window, from the command
-  line (`gdml-viewer detector.gdml`) or through the `.gdml` file association.
+* Open a file with a dialog, by dragging it onto the window, from the
+  [command line](#command-line) (`gdml-viewer detector.gdml`) or through the
+  `.gdml` file association.
 * Every GDML solid that rsg4ometry supports: booleans, tessellated solids,
   twisted solids and more. Volumes can be placed directly, through assemblies,
   replicas, divisions or parameterisations, and reflected placements are
@@ -80,6 +81,50 @@ click **More info**, then **Run anyway**.
 | 1 / 2 / 3 | Solid / transparent / wireframe |
 | Esc | Clear the selection and highlights |
 | F1 | About GDML Viewer |
+
+## Command line
+
+```
+gdml-viewer [FILE]
+```
+
+`FILE` is a GDML file to open at startup. The path can be absolute or
+relative to the current directory. With no file, the app starts empty.
+
+GDML Viewer has no command-line options or flags. It opens the first argument
+that doesn't start with `-` and ignores every other argument, so a file whose
+name starts with `-` has to be given with a directory, as in `./-name.gdml`.
+Opening a `.gdml` file from the file manager uses the same mechanism (macOS
+delivers it as an "open file" event instead).
+
+How to run it from a terminal on each system:
+
+| System | Command |
+|---|---|
+| Linux (.deb or .rpm) | `gdml-viewer detector.gdml` (installed in `/usr/bin`) |
+| Linux (AppImage) | `./GDML.Viewer_<version>_amd64.AppImage detector.gdml` |
+| macOS | `open -a "GDML Viewer" detector.gdml` |
+| Windows (PowerShell) | `& "$env:LOCALAPPDATA\GDML Viewer\gdml-viewer.exe" detector.gdml` |
+| Development build | `npm run tauri dev -- -- -- "$PWD/examples/sample_detector.gdml"` |
+
+On Windows, that is the default folder of the `.exe` installer; the `.msi`
+installs to `C:\Program Files\GDML Viewer\`, and either can be changed during
+installation. The app is not added to `PATH`, returns control to the terminal
+straight away and prints nothing.
+
+In a development build, give an absolute path: the app runs from
+`src-tauri/`, not the directory you started it in. Of the three `--`, the
+first ends npm's arguments, the second starts the arguments for `cargo run`,
+and everything after the third goes to the app.
+
+### Environment variables
+
+| Variable | Used by | Effect |
+|---|---|---|
+| `WEBKIT_DISABLE_DMABUF_RENDERER=1` | the app, on Linux | Works around a blank window or WebGL failure with some NVIDIA drivers (a WebKitGTK setting). |
+| `GDML_VIEWER_TESTDATA` | `cargo test` | Directory of the pyg4ometry test data to use instead of the `src-tauri/testdata` submodule. |
+| `GDML_VIEWER_BENCH` | the `bench_file` test | GDML file to time; see [Tests](#tests). |
+| `GDML_VIEWER_DUMP` | the `sample_details` and `bench_file` tests | Directory to write the scene metadata, mesh buffer and volume details to, for testing the user interface with a mocked backend. |
 
 ## Building
 

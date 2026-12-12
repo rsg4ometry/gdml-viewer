@@ -90,9 +90,28 @@ all three.
 ### Tests
 
 ```sh
+git submodule update --init  # pyg4ometry test data (about 24 MB)
 cd src-tauri && cargo test   # backend: scene building, IPC commands, export
 npm run typecheck            # frontend type check
 ```
+
+The backend tests use the GDML files from pyg4ometry's test data,
+[g4edge/testdata](https://github.com/g4edge/testdata). rsg4ometry is
+validated against the same files. The data is the `src-tauri/testdata` git
+submodule; `GDML_VIEWER_TESTDATA` can point at another checkout. Without
+either, those tests are skipped. The tests check that:
+
+* every GDML file in the data loads, except four known-bad files (two
+  missing entity includes, one deliberately malformed file, one non-GDML
+  document), and gives a consistent scene. The checks cover the tree
+  structure, transforms, the binary mesh buffer, mesh sharing, materials and
+  the properties panel for every volume.
+* for every file, every volume drawn as a shared mesh plus transform lands
+  exactly where rsg4ometry's own per-volume meshes put it.
+* replicas, parameterised volumes, divisions, assemblies and reflections give
+  the expected copies, and the large ATF2 beam line loads.
+* loading, mesh transfer and STL export work through Tauri's IPC layer on
+  test-data files.
 
 `examples/sample_detector.gdml` is a small toy detector for trying the viewer.
 It uses booleans, a polycone, an assembly, a replica, a division, a reflection
@@ -141,3 +160,7 @@ src/components/          Viewport (r3f), HierarchyTree, MaterialsPanel, Properti
   default tolerances. See the rsg4ometry README for their limits.
 * **Linux:** if the window stays blank or WebGL fails (seen with some NVIDIA
   drivers and WebKitGTK), start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

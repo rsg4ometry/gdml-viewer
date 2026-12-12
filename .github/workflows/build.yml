@@ -24,6 +24,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true # pyg4ometry test data for the backend tests
 
       - name: Linux system dependencies
         if: startsWith(matrix.platform, 'ubuntu')

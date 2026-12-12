@@ -29,6 +29,8 @@
     "active": true,
     "targets": "all",
     "category": "Utility",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
     "shortDescription": "GDML geometry viewer",
     "longDescription": "A desktop 3D viewer for Geant4 GDML geometry files, built on rsg4ometry.",
     "fileAssociations": [

@@ -479,7 +479,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2576,7 +2576,7 @@ dependencies = [
 [[package]]
 name = "rsg4ometry"
 version = "0.1.0"
-source = "git+https://github.com/rsg4ometry/rsg4ometry?rev=a077ab6fbca071b3b4dbf55539a2922450720352#a077ab6fbca071b3b4dbf55539a2922450720352"
+source = "git+https://github.com/rsg4ometry/rsg4ometry?tag=v0.1.0#dea94baeeecbbcc721aafb71bc23918042e06e84"
 dependencies = [
  "indexmap 2.15.0",
  "lz4_flex",

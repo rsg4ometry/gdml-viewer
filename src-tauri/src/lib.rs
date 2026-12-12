@@ -1,4 +1,6 @@
 mod scene;
+#[cfg(test)]
+mod testdata_tests;
 
 use rsg4ometry::analysis::{self, OverlapKind, OverlapOptions, SolidSource};
 use rsg4ometry::mesh::{MeshOptions, Mesher};
@@ -97,7 +99,7 @@ fn initial_file(state: State<'_, AppState>) -> Option<String> {
     std::env::args().skip(1).find(|a| !a.starts_with('-'))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct KeyValue {
     key: String,
@@ -446,7 +448,7 @@ mod tests {
     }
 
     /// Invoke a command through Tauri's IPC layer on the mock runtime.
-    fn ipc(
+    pub(crate) fn ipc(
         webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
         cmd: &str,
         body: tauri::ipc::InvokeBody,

@@ -1,5 +1,7 @@
 # GDML Viewer
 
+[![build](https://github.com/rsg4ometry/gdml-viewer/actions/workflows/build.yml/badge.svg)](https://github.com/rsg4ometry/gdml-viewer/actions/workflows/build.yml)
+
 A cross-platform desktop viewer for [GDML](https://gdml.web.cern.ch/) (Geant4)
 geometry files. It runs on Linux, Windows and macOS.
 

@@ -48,6 +48,11 @@ click **More info**, then **Run anyway**.
   path.
 * Materials panel: show or hide volumes by material and pick colours. Shows
   density, state and whether the material is NIST.
+* Colour by material, logical volume, solid type, top-level branch (each
+  daughter of the world with everything inside it), hierarchy depth, material
+  density (logarithmic scale) or a single colour. A legend over the 3D view
+  lists the colours: pick any of them, show or hide a whole category, or
+  reset them.
 * Properties panel: logical volume, solid type and evaluated parameters, the
   world-frame placement, material composition and auxiliary info. A button
   computes the solid volume, its mass and the mass including daughters.
@@ -62,6 +67,10 @@ click **More info**, then **Run anyway**.
 * Mesh quality (nslice/nstack) and a maximum load depth can be set for very
   large geometries.
 * Light and dark themes.
+* Full keyboard control: [shortcuts](#keyboard-shortcuts) for every toolbar
+  action, the panels, selection, visibility, display settings and the camera,
+  and arrow-key navigation in the volume tree. Press `?` in the app to see
+  them all.
 * About dialog (toolbar ? button or F1): the app, rsg4ometry, Tauri and
   WebView versions, with a "Copy details" button for bug reports, links to
   the repository, the MIT license, and the licenses of every bundled Rust
@@ -69,18 +78,114 @@ click **More info**, then **Run anyway**.
 
 ### Keyboard shortcuts
 
+Press `?` (or click the keyboard button in the toolbar) to see these in the
+app. Ctrl/Cmd means Ctrl on Linux and Windows and Cmd on macOS. Shortcuts
+without Ctrl/Cmd are ignored while typing in a text field, and Tab moves
+between the toolbar, panels and controls.
+
+**File**
+
 | Key | Action |
 |---|---|
-| Ctrl/Cmd+O | Open file |
-| Ctrl/Cmd+R | Reload file |
-| A | Fit all visible volumes |
-| F | Fit the selection |
-| H | Hide the selection |
-| I | Isolate the selection (with daughters) |
-| U | Show everything |
-| 1 / 2 / 3 | Solid / transparent / wireframe |
-| Esc | Clear the selection and highlights |
-| F1 | About GDML Viewer |
+| `Ctrl/Cmd+O` | Open a GDML file |
+| `Ctrl/Cmd+R` or `F5` | Reload the file |
+| `Ctrl/Cmd+E` | Export (STL, OBJ, PLY, VTK, GDML) |
+| `Ctrl/Cmd+Shift+S` | Save a screenshot |
+| `Ctrl/Cmd+,` | Meshing options |
+| `Ctrl/Cmd+Shift+O` | Check overlaps |
+| `Ctrl/Cmd+Q` | Quit |
+
+**Panels**
+
+| Key | Action |
+|---|---|
+| `Ctrl/Cmd+1` | Show the Volumes tab |
+| `Ctrl/Cmd+2` | Show the Materials tab |
+| `Ctrl/Cmd+3` | Show the Info tab |
+| `Ctrl/Cmd+F` or `/` | Search volumes |
+| `T` | Move keyboard focus to the volume tree |
+| `Ctrl/Cmd+B` | Show or hide the side panel |
+| `Ctrl/Cmd+Alt/Option+B` | Show or hide the properties panel |
+| `D` | Expand or collapse the display controls |
+| `L` | Show or hide the colour legend |
+| `Ctrl/Cmd+Shift+L` | Switch between light and dark themes |
+| `F11` | Full screen |
+| `?` or `Ctrl/Cmd+/` | Keyboard shortcuts |
+| `F1` | About GDML Viewer |
+
+**Selection**
+
+| Key | Action |
+|---|---|
+| `↓` | Select the next sibling volume |
+| `↑` | Select the previous sibling volume |
+| `←` or `Backspace` | Select the mother volume |
+| `→` | Select the first daughter volume |
+| `F` or `Enter` | Zoom to the selection (everything if none) |
+| `Esc` | Clear the selection and highlights |
+| `Ctrl/Cmd+C` | Copy the selected volume's path |
+
+**Visibility**
+
+| Key | Action |
+|---|---|
+| `H` | Hide the selection |
+| `Shift+H` | Hide the selection and its daughters |
+| `Space` | Show or hide the selection |
+| `I` | Show only the selection and its daughters |
+| `U` | Show everything |
+| `W` | Show or hide the world volume |
+| `[` | Show one level less of the hierarchy |
+| `]` | Show one level more of the hierarchy |
+
+**Display**
+
+| Key | Action |
+|---|---|
+| `1` | Solid rendering |
+| `2` | Transparent rendering |
+| `3` | Wireframe rendering |
+| `{` | Less opaque (transparent mode) |
+| `}` | More opaque (transparent mode) |
+| `C` | Colour by the next criterion |
+| `Shift+C` | Colour by the previous criterion |
+| `S` | Section plane: off, X, Y, Z |
+| `Shift+S` | Flip the section plane |
+| `,` or `<` | Move the section plane back (< finer) |
+| `.` or `>` | Move the section plane forward (> finer) |
+| `G` | Show or hide the grid |
+| `Shift+G` | Show or hide the axes |
+
+**Camera**
+
+| Key | Action |
+|---|---|
+| `A` | Fit all visible volumes |
+| `Home` | Isometric view of everything visible |
+| `0` | Isometric view |
+| `X` or `Shift+X` | Look from +X (Shift: from −X) |
+| `Y` or `Shift+Y` | Look from +Y (Shift: from −Y) |
+| `Z` or `Shift+Z` | Look from +Z (Shift: from −Z) |
+| `Shift+arrow keys` | Orbit |
+| `Alt/Option+arrow keys` | Pan |
+| `+` or `=` | Zoom in |
+| `-` | Zoom out |
+
+**In the volume tree** (click it or press `T` to focus it)
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Previous / next row |
+| `←` / `→` | Collapse, or go to the mother / expand, or go to the first daughter |
+| `Home` / `End` | First / last row |
+| `PageUp` / `PageDown` | Up / down a page |
+| `*` | Expand the selected volume and all its daughters |
+| `Enter` | Zoom to the volume |
+| `Space` | Show or hide the volume (`Shift`: with its daughters) |
+| `Shift+F10` or the Menu key | Context menu |
+| `Esc` | Clear the search |
+
+In the search box, `↓` or `Enter` moves into the results.
 
 ## Command line
 
@@ -241,9 +346,12 @@ src-tauri/src/scene.rs   GDML → flattened placement tree → shared meshes + p
 src-tauri/src/lib.rs     Tauri commands: load_gdml, take_mesh_data, volume_details,
                          volume_properties, check_overlaps, export_file, save_bytes, ...
 src/api.ts               typed wrappers; turns the binary mesh buffer into BufferGeometries
-src/state/store.ts       zustand store: scene, visibility, selection, display options
+src/state/store.ts       zustand store: scene, visibility, selection, colouring, display options
+src/coloring.ts          colour-by modes: per-volume colours and the legend
+src/shortcuts.ts         keyboard shortcut table, used by the key handler and the shortcuts dialog
 src/components/          Viewport (r3f), HierarchyTree, MaterialsPanel, PropertiesPanel,
-                         ViewControls, OverlapDialog, SettingsDialog, InfoPanel, AboutDialog
+                         ViewControls, ColorLegend, OverlapDialog, SettingsDialog, InfoPanel,
+                         AboutDialog, ShortcutsDialog
 scripts/licenses.ts      Vite plugin: lists the licenses of the shipped Rust crates
                          (cargo metadata) and npm packages (package-lock.json)
 ```

@@ -7,6 +7,21 @@ the GitHub release (UTC).
 
 ## [Unreleased]
 
+### Added
+
+- Colour volumes by material, logical volume, solid type, top-level branch,
+  hierarchy depth, material density or a single colour, chosen in the display
+  controls or with C / Shift+C. A legend over the 3D view shows the colours,
+  lets you change them, and shows or hides whole categories.
+- Many more keyboard shortcuts, covering every toolbar action, the panels,
+  selection (arrow keys move through the hierarchy), visibility, display
+  settings and the camera (orbit, pan, zoom and preset views). Press `?` or
+  use the new toolbar button to list them all.
+- Quit with Ctrl+Q (Cmd+Q on macOS) and toggle full screen with F11.
+- Keyboard navigation in the volume tree: arrow keys, Home/End, Page Up/Down,
+  `*` to expand a branch, Enter to zoom, Space to show or hide and Shift+F10
+  for the context menu.
+
 ### Changed
 
 - The release workflow now starts the website deployment on `main` after

@@ -36,5 +36,21 @@ export function defaultMaterialColor(name: string): string {
   return `#${color.getHexString()}`;
 }
 
+// A qualitative palette for the most common categories (Tableau 20 order,
+// light and dark tones alternating so neighbours differ).
+const PALETTE = [
+  "#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7",
+  "#9c755f", "#bab0ac", "#a0cbe8", "#ffbe7d", "#ff9d9a", "#86bcb6", "#8cd17d", "#f1ce63",
+  "#d4a6c8", "#fabfd2", "#d7b5a6", "#79706e",
+];
+
+/** Colour for the `index`-th category; past the palette, a stable hash colour. */
+export function categoryColor(name: string, index: number): string {
+  if (index < PALETTE.length) return PALETTE[index];
+  const h = hash(name);
+  const color = new THREE.Color().setHSL((h % 360) / 360, 0.5 + ((h >> 9) % 25) / 100, 0.5 + ((h >> 17) % 15) / 100);
+  return `#${color.getHexString()}`;
+}
+
 export const SELECTION_COLOR = "#ffb300";
 export const HIGHLIGHT_COLOR = "#ff1744";

@@ -50,3 +50,5 @@ export const saveBytes = (path: string, bytes: Uint8Array) =>
   invoke<void>("save_bytes", bytes, { headers: { path: encodeURIComponent(path) } });
 
 export const appInfo = () => invoke<AppInfo>("app_info");
+
+export const quit = () => invoke<void>("quit");

@@ -1,9 +1,16 @@
 import { create } from "zustand";
 import type { LoadedScene } from "../api";
+import { type Coloring, type ColorBy, COLOR_BY, computeColoring } from "../coloring";
 import { defaultMaterialColor } from "../colors";
 import type { ClipAxis, LoadOptions, NodeInfo, Progress, RenderMode } from "../types";
 
 export type ViewDirection = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
+
+/** A keyboard camera move: orbit and pan by fractions of the view, zoom by a factor. */
+export type CameraNudge = { kind: "orbit" | "pan"; dx: number; dy: number } | { kind: "zoom"; factor: number };
+
+/** Moves through the hierarchy from the selected volume. */
+export type HierarchyStep = "parent" | "child" | "next" | "previous";
 
 interface ViewerState {
   scene: LoadedScene | null;
@@ -12,6 +19,13 @@ interface ViewerState {
   hidden: Set<number>;
   hiddenMaterials: Set<string>;
   materialColors: Record<string, string>;
+  colorBy: ColorBy;
+  /** Colours picked by the user, per mode and category (material colours are in materialColors). */
+  customColors: Partial<Record<ColorBy, Record<string, string>>>;
+  /** Derived from the scene, colorBy and the colour choices. */
+  coloring: Coloring | null;
+  showLegend: boolean;
+  showDisplayPanel: boolean;
   /** Volumes deeper than this are not drawn. */
   displayDepth: number;
   selected: number | null;
@@ -31,6 +45,9 @@ interface ViewerState {
   /** Bumped to ask the viewport to fit the camera. */
   fitRequest: { n: number; target: "visible" | "selection"; iso?: boolean };
   viewRequest: { n: number; dir: ViewDirection };
+  cameraRequest: { n: number; nudge: CameraNudge };
+  /** Asks the hierarchy panel to focus its search box or tree; `at` drops stale requests. */
+  focusRequest: { target: "search" | "tree" | null; at: number };
   screenshotRequest: number;
 
   loading: Progress | null;
@@ -46,10 +63,17 @@ interface ViewerState {
   toggleMaterial: (name: string) => void;
   setMaterialsVisible: (visible: boolean) => void;
   setMaterialColor: (name: string, color: string) => void;
+  setColorBy: (mode: ColorBy) => void;
+  cycleColorBy: (step: 1 | -1) => void;
+  setCategoryColor: (key: string, color: string) => void;
+  resetColors: () => void;
+  step: (dir: HierarchyStep) => void;
   set: (partial: Partial<ViewerState>) => void;
   requestFit: (target?: "visible" | "selection") => void;
   requestView: (dir: ViewDirection) => void;
   requestScreenshot: () => void;
+  nudgeCamera: (nudge: CameraNudge) => void;
+  requestFocus: (target: "search" | "tree") => void;
 }
 
 export const useViewer = create<ViewerState>((set, get) => ({
@@ -58,6 +82,11 @@ export const useViewer = create<ViewerState>((set, get) => ({
   hidden: new Set(),
   hiddenMaterials: new Set(),
   materialColors: {},
+  colorBy: "material",
+  customColors: {},
+  coloring: null,
+  showLegend: true,
+  showDisplayPanel: true,
   displayDepth: 0,
   selected: null,
   highlighted: [],
@@ -73,6 +102,8 @@ export const useViewer = create<ViewerState>((set, get) => ({
 
   fitRequest: { n: 0, target: "visible" },
   viewRequest: { n: 0, dir: "iso" },
+  cameraRequest: { n: 0, nudge: { kind: "zoom", factor: 1 } },
+  focusRequest: { target: null, at: 0 },
   screenshotRequest: 0,
 
   loading: null,
@@ -83,7 +114,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const prev = get().scene;
     prev?.geometries.forEach((g) => g.dispose());
     if (!scene) {
-      set({ scene: null, children: [], selected: null, highlighted: [] });
+      set({ scene: null, children: [], selected: null, highlighted: [], coloring: null });
       return;
     }
     const nodes = scene.meta.nodes;
@@ -99,6 +130,8 @@ export const useViewer = create<ViewerState>((set, get) => ({
       hidden,
       hiddenMaterials: new Set(),
       materialColors,
+      // custom category colours are kept across reloads of the same file
+      coloring: computeColoring(scene, get().colorBy, materialColors, get().customColors[get().colorBy] ?? {}),
       displayDepth: scene.meta.stats.maxDepth + 1,
       selected: null,
       highlighted: [],
@@ -131,12 +164,57 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const names = get().scene?.meta.materials.map((m) => m.name) ?? [];
     set({ hiddenMaterials: visible ? new Set() : new Set(names) });
   },
-  setMaterialColor: (name, color) => set({ materialColors: { ...get().materialColors, [name]: color } }),
+  setMaterialColor: (name, color) => {
+    const materialColors = { ...get().materialColors, [name]: color };
+    set({ materialColors, coloring: recolor({ ...get(), materialColors }) });
+  },
+  setColorBy: (colorBy) => set({ colorBy, coloring: recolor({ ...get(), colorBy }) }),
+  cycleColorBy: (step) => {
+    const i = COLOR_BY.findIndex((c) => c.value === get().colorBy);
+    get().setColorBy(COLOR_BY[(i + step + COLOR_BY.length) % COLOR_BY.length].value);
+  },
+  setCategoryColor: (key, color) => {
+    const { colorBy } = get();
+    if (colorBy === "material") return get().setMaterialColor(key, color);
+    const customColors = { ...get().customColors, [colorBy]: { ...get().customColors[colorBy], [key]: color } };
+    set({ customColors, coloring: recolor({ ...get(), customColors }) });
+  },
+  resetColors: () => {
+    const { colorBy, scene } = get();
+    if (colorBy === "material") {
+      const materialColors: Record<string, string> = {};
+      for (const m of scene?.meta.materials ?? []) materialColors[m.name] = defaultMaterialColor(m.name);
+      set({ materialColors, coloring: recolor({ ...get(), materialColors }) });
+    } else {
+      const customColors = { ...get().customColors, [colorBy]: {} };
+      set({ customColors, coloring: recolor({ ...get(), customColors }) });
+    }
+  },
+  step: (dir) => {
+    const { scene, selected, children } = get();
+    if (!scene || !scene.meta.nodes.length) return;
+    if (selected === null) return set({ selected: 0 });
+    const node = scene.meta.nodes[selected];
+    let next: number | undefined;
+    if (dir === "parent") next = node.parent ?? undefined;
+    else if (dir === "child") next = children[selected][0];
+    else if (node.parent !== null) {
+      const sibs = children[node.parent];
+      next = sibs[sibs.indexOf(selected) + (dir === "next" ? 1 : -1)];
+    }
+    if (next !== undefined) set({ selected: next });
+  },
   set: (partial) => set(partial),
   requestFit: (target = "visible") => set({ fitRequest: { n: get().fitRequest.n + 1, target } }),
   requestView: (dir) => set({ viewRequest: { n: get().viewRequest.n + 1, dir } }),
   requestScreenshot: () => set({ screenshotRequest: get().screenshotRequest + 1 }),
+  nudgeCamera: (nudge) => set({ cameraRequest: { n: get().cameraRequest.n + 1, nudge } }),
+  requestFocus: (target) => set({ focusRequest: { target, at: Date.now() } }),
 }));
+
+function recolor(s: Pick<ViewerState, "scene" | "colorBy" | "materialColors" | "customColors">): Coloring | null {
+  return s.scene ? computeColoring(s.scene, s.colorBy, s.materialColors, s.customColors[s.colorBy] ?? {}) : null;
+}
 
 /** Ids of `id` and all its descendants. */
 export function subtree(children: number[][], id: number): number[] {

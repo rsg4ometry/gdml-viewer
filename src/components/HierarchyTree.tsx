@@ -42,6 +42,8 @@ export default function HierarchyTree() {
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<{ x: number; y: number; id: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusRequest = useViewer((s) => s.focusRequest);
   const nodes = scene?.meta.nodes ?? [];
 
   useEffect(() => {
@@ -49,6 +51,13 @@ export default function HierarchyTree() {
     setLimits({});
     setQuery("");
   }, [scene]);
+
+  // Ctrl+F / "/" focuses the search box, Ctrl+L the tree.
+  useEffect(() => {
+    if (Date.now() - focusRequest.at > 1000) return; // made before this panel was shown
+    if (focusRequest.target === "search") searchRef.current?.select();
+    else if (focusRequest.target === "tree") scrollRef.current?.focus();
+  }, [focusRequest]);
 
   // Reveal a volume selected in the 3D view.
   useEffect(() => {
@@ -119,6 +128,77 @@ export default function HierarchyTree() {
       return next;
     });
 
+  // Tree keyboard navigation, over the rows as shown (WAI-ARIA tree pattern).
+  const onTreeKey = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const st = useViewer.getState();
+    const items = rows.filter((r) => !r.more);
+    if (!items.length) return;
+    const idx = items.findIndex((r) => r.id === st.selected);
+    const go = (i: number) => st.select(items[Math.max(0, Math.min(items.length - 1, i))].id);
+    const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 260) / ROW_HEIGHT) - 1);
+    const sel = idx >= 0 ? items[idx].id : null;
+    switch (e.key) {
+      case "ArrowDown":
+        go(idx + 1);
+        break;
+      case "ArrowUp":
+        go(idx < 0 ? 0 : idx - 1);
+        break;
+      case "Home":
+        go(0);
+        break;
+      case "End":
+        go(items.length - 1);
+        break;
+      case "PageDown":
+        go(idx + page);
+        break;
+      case "PageUp":
+        go(idx - page);
+        break;
+      case "ArrowRight":
+        if (sel === null || query) return;
+        if (!children[sel].length) break;
+        if (!expanded.has(sel)) toggle(sel);
+        else st.select(children[sel][0]);
+        break;
+      case "ArrowLeft":
+        if (sel === null || query) return;
+        if (expanded.has(sel) && children[sel].length) toggle(sel);
+        else if (nodes[sel].parent !== null) st.select(nodes[sel].parent);
+        break;
+      case "*":
+        if (sel === null || query) return;
+        // expand the selected volume and all its daughters
+        setExpanded((prev) => new Set([...prev, ...subtree(children, sel).filter((id) => children[id].length)]));
+        break;
+      case "Enter":
+        if (sel === null) return;
+        st.requestFit("selection");
+        break;
+      case " ":
+        if (sel === null) return;
+        st.setHidden(e.shiftKey ? subtree(children, sel) : [sel], !st.hidden.has(sel));
+        break;
+      case "ContextMenu":
+      case "F10": {
+        if (sel === null || (e.key === "F10" && !e.shiftKey)) return;
+        const row = scrollRef.current?.querySelector(`[data-node="${sel}"]`)?.getBoundingClientRect();
+        setMenu({ x: (row?.left ?? 0) + 40, y: row?.bottom ?? 0, id: sel });
+        break;
+      }
+      case "Escape":
+        if (!query) return;
+        setQuery("");
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   if (!scene) {
     return (
       <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
@@ -135,7 +215,21 @@ export default function HierarchyTree() {
           fullWidth
           placeholder="Search volumes, materials, solids"
           value={query}
+          inputRef={searchRef}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "Enter") {
+              // move into the results
+              e.preventDefault();
+              const first = rows.find((r) => !r.more);
+              if (first && e.key === "ArrowDown") useViewer.getState().select(first.id);
+              scrollRef.current?.focus();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              if (query) setQuery("");
+              else scrollRef.current?.focus();
+            }
+          }}
           slotProps={{
             input: {
               startAdornment: (
@@ -167,7 +261,20 @@ export default function HierarchyTree() {
           </Typography>
         )}
       </Box>
-      <Box ref={scrollRef} sx={{ flex: 1, overflow: "auto", minHeight: 0 }}>
+      <Box
+        ref={scrollRef}
+        tabIndex={0}
+        role="tree"
+        aria-label="Volume hierarchy"
+        onKeyDown={onTreeKey}
+        sx={{
+          flex: 1,
+          overflow: "auto",
+          minHeight: 0,
+          outline: "none",
+          "&:focus-visible": { boxShadow: (t) => `inset 0 0 0 2px ${t.palette.primary.main}` },
+        }}
+      >
         {rows.map((r) =>
           r.more ? (
             <Box key={`more-${r.more.parent}`} sx={{ pl: 1 + r.depth * 1.5, height: ROW_HEIGHT }}>
@@ -215,13 +322,18 @@ const TreeRow = memo(function TreeRow(props: {
   const { node, depth, flat, hasChildren, expanded, selected, onToggle, onMenu } = props;
   const visible = useViewer((s) => isNodeVisible(node, s.hidden, s.hiddenMaterials, s.displayDepth));
   const ownHidden = useViewer((s) => s.hidden.has(node.id));
-  const color = useViewer((s) => s.materialColors[node.material]);
+  const color = useViewer((s) => s.coloring?.nodeColors[node.id]);
   const select = useViewer((s) => s.select);
   const setHidden = useViewer((s) => s.setHidden);
   const requestFit = useViewer((s) => s.requestFit);
 
   return (
     <Box
+      data-node={node.id}
+      role="treeitem"
+      aria-selected={selected}
+      aria-expanded={hasChildren && !flat ? expanded : undefined}
+      aria-level={depth + 1}
       onClick={() => select(node.id)}
       onDoubleClick={() => {
         select(node.id);

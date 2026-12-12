@@ -137,6 +137,12 @@ fn app_info<R: tauri::Runtime>(app: AppHandle<R>) -> AppInfo {
     }
 }
 
+/// Quits the app (Ctrl+Q / Cmd+Q in the UI).
+#[tauri::command]
+fn quit<R: tauri::Runtime>(app: AppHandle<R>) {
+    app.exit(0);
+}
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct KeyValue {
@@ -430,6 +436,7 @@ fn percent_decode(s: &str) -> Result<String, String> {
 fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.manage(AppState::default()).invoke_handler(tauri::generate_handler![
         app_info,
+        quit,
         load_gdml,
         take_mesh_data,
         initial_file,

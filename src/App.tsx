@@ -6,6 +6,7 @@ import FitScreenIcon from "@mui/icons-material/FitScreen";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutlineOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import KeyboardIcon from "@mui/icons-material/KeyboardOutlined";
 import LayersIcon from "@mui/icons-material/Layers";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -37,17 +38,20 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { exportFile, initialFile, loadGdml, takePendingOpen } from "./api";
+import { exportFile, initialFile, loadGdml, quit, takePendingOpen } from "./api";
 import AboutDialog from "./components/AboutDialog";
+import ColorLegend from "./components/ColorLegend";
 import HierarchyTree from "./components/HierarchyTree";
 import InfoPanel from "./components/InfoPanel";
 import MaterialsPanel from "./components/MaterialsPanel";
 import OverlapDialog from "./components/OverlapDialog";
 import PropertiesPanel from "./components/PropertiesPanel";
 import SettingsDialog from "./components/SettingsDialog";
+import ShortcutsDialog, { Keys } from "./components/ShortcutsDialog";
 import ViewControls from "./components/ViewControls";
 import Viewport from "./components/Viewport";
-import { isNodeVisible, useViewer } from "./state/store";
+import { displayKeys, findShortcut, shortcutLabel } from "./shortcuts";
+import { isNodeVisible, subtree, useViewer } from "./state/store";
 import type { LoadOptions, Progress } from "./types";
 
 const EXPORTS: [string, string, string][] = [
@@ -69,6 +73,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [overlapOpen, setOverlapOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const showLegend = useViewer((s) => s.showLegend);
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [leftWidth, setLeftWidth] = useState(340);
@@ -173,37 +181,125 @@ export default function App() {
     };
   }, [load]);
 
-  // Keyboard shortcuts.
+  // Keyboard shortcuts, as listed in shortcuts.ts.
+  const actions = useRef<Record<string, (e: KeyboardEvent) => void>>({});
+  actions.current = {
+    open: () => void openDialog(),
+    reload: () => reload(),
+    export: () => scene && setExportAnchor(exportButton.current),
+    screenshot: () => scene && useViewer.getState().requestScreenshot(),
+    meshing: () => setSettingsOpen(true),
+    overlaps: () => scene && setOverlapOpen(true),
+    quit: () => void quit(),
+    tabVolumes: () => showTab(0),
+    tabMaterials: () => showTab(1),
+    tabInfo: () => showTab(2),
+    search: () => {
+      showTab(0);
+      useViewer.getState().requestFocus("search");
+    },
+    focusTree: () => {
+      showTab(0);
+      useViewer.getState().requestFocus("tree");
+    },
+    toggleLeft: () => setLeftOpen((v) => !v),
+    toggleRight: () => setRightOpen((v) => !v),
+    toggleDisplay: () => set({ showDisplayPanel: !useViewer.getState().showDisplayPanel }),
+    toggleLegend: () => set({ showLegend: !useViewer.getState().showLegend }),
+    theme: () => set({ darkMode: !useViewer.getState().darkMode }),
+    fullscreen: () => {
+      const w = getCurrentWindow();
+      void w.isFullscreen().then((f) => w.setFullscreen(!f));
+    },
+    help: () => setShortcutsOpen(true),
+    about: () => setAboutOpen(true),
+  };
+  const sceneActions: Record<string, (e: KeyboardEvent) => void> = {
+    next: () => st().step("next"),
+    previous: () => st().step("previous"),
+    parent: () => st().step("parent"),
+    child: () => st().step("child"),
+    fitSelection: () => st().requestFit(st().selected !== null ? "selection" : "visible"),
+    deselect: () => st().set({ selected: null, highlighted: [] }),
+    copyPath: () => {
+      const { selected, scene: sc } = st();
+      if (selected !== null && sc) void navigator.clipboard?.writeText(sc.meta.nodes[selected].path);
+    },
+    hide: () => withSelection((id) => st().setHidden([id], true)),
+    hideTree: () => withSelection((id) => st().setHidden(subtree(st().children, id), true)),
+    toggleVisible: () => withSelection((id) => st().setHidden([id], !st().hidden.has(id))),
+    isolate: () => withSelection((id) => st().isolate(id)),
+    showAll: () => st().showAll(),
+    toggleWorld: () => st().setHidden([0], !st().hidden.has(0)),
+    depthDown: () => st().set({ displayDepth: Math.max(0, Math.min(st().displayDepth, maxDepth()) - 1) }),
+    depthUp: () => st().set({ displayDepth: Math.min(maxDepth(), st().displayDepth + 1) }),
+    solid: () => st().set({ renderMode: "solid" }),
+    transparent: () => st().set({ renderMode: "transparent" }),
+    wireframe: () => st().set({ renderMode: "wireframe" }),
+    opacityDown: () => st().set({ renderMode: "transparent", opacity: clamp(round2(st().opacity - 0.05), 0.05, 1) }),
+    opacityUp: () => st().set({ renderMode: "transparent", opacity: clamp(round2(st().opacity + 0.05), 0.05, 1) }),
+    colorNext: () => st().cycleColorBy(1),
+    colorPrevious: () => st().cycleColorBy(-1),
+    section: () => {
+      const order = ["none", "x", "y", "z"] as const;
+      st().set({ clipAxis: order[(order.indexOf(st().clipAxis) + 1) % order.length] });
+    },
+    sectionFlip: () => st().set({ clipFlip: !st().clipFlip }),
+    sectionBack: (e) => moveSection(e.key === "<" ? -0.002 : -0.02),
+    sectionForward: (e) => moveSection(e.key === ">" ? 0.002 : 0.02),
+    grid: () => st().set({ showGrid: !st().showGrid }),
+    axes: () => st().set({ showAxes: !st().showAxes }),
+    fitAll: () => st().requestFit("visible"),
+    reset: () => {
+      st().requestView("iso");
+      st().requestFit("visible");
+    },
+    iso: () => st().requestView("iso"),
+    viewX: (e) => st().requestView(e.shiftKey ? "left" : "right"),
+    viewY: (e) => st().requestView(e.shiftKey ? "bottom" : "top"),
+    viewZ: (e) => st().requestView(e.shiftKey ? "back" : "front"),
+    orbit: (e) => {
+      const [dx, dy] = arrow(e.key, 1 / 24);
+      st().nudgeCamera({ kind: "orbit", dx, dy });
+    },
+    pan: (e) => {
+      const [dx, dy] = arrow(e.key, 0.08);
+      st().nudgeCamera({ kind: "pan", dx, dy });
+    },
+    zoomIn: () => st().nudgeCamera({ kind: "zoom", factor: 0.8 }),
+    zoomOut: () => st().nudgeCamera({ kind: "zoom", factor: 1.25 }),
+  };
+  Object.assign(actions.current, sceneActions);
+
+  const showTab = (t: number) => {
+    setLeftOpen(true);
+    setTab(t);
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const shortcut = findShortcut(e);
+      if (!shortcut || (e.repeat && !shortcut.repeat)) return;
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, [contenteditable=true]")) return;
-      const st = useViewer.getState();
-      const mod = e.ctrlKey || e.metaKey;
-      if (e.key === "F1") {
-        e.preventDefault();
-        setAboutOpen(true);
-      } else if (mod && e.key.toLowerCase() === "o") {
-        e.preventDefault();
-        void openDialog();
-      } else if (mod && e.key.toLowerCase() === "r") {
-        e.preventDefault();
-        reload();
-      } else if (mod) {
-        return;
-      } else if (e.key === "f") st.requestFit(st.selected !== null ? "selection" : "visible");
-      else if (e.key === "a") st.requestFit("visible");
-      else if (e.key === "h" && st.selected !== null) st.setHidden([st.selected], true);
-      else if (e.key === "i" && st.selected !== null) st.isolate(st.selected);
-      else if (e.key === "u") st.showAll();
-      else if (e.key === "Escape") st.set({ selected: null, highlighted: [] });
-      else if (e.key === "1") st.set({ renderMode: "solid" });
-      else if (e.key === "2") st.set({ renderMode: "transparent" });
-      else if (e.key === "3") st.set({ renderMode: "wireframe" });
+      const plain = !e.ctrlKey && !e.metaKey;
+      // dialogs and menus keep their keys, except for the global ones
+      if (!shortcut.global && target.closest("[role=dialog], [role=menu], [role=listbox], [role=presentation]")) return;
+      // typing in a text field: only shortcuts with Ctrl/Cmd, and not copy
+      const typing = target.matches(
+        "textarea, [contenteditable=true], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])",
+      );
+      if (typing && (plain || shortcut.id === "copyPath")) return;
+      // keys that focused controls use themselves
+      const own = ["Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Backspace"];
+      if (plain && own.includes(e.key) && target.closest("button, a, input, [role=button], [role=combobox], [role=slider], [role=tab], [role=checkbox], [role=switch]")) return;
+      if (shortcut.id === "copyPath" && window.getSelection()?.toString()) return;
+      if (shortcut.id in sceneActions && !useViewer.getState().scene) return;
+      e.preventDefault();
+      actions.current[shortcut.id]?.(e);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openDialog, reload]);
+  }, []);
 
   const startResize = (e: React.PointerEvent) => {
     const startX = e.clientX;
@@ -225,40 +321,50 @@ export default function App() {
           <Typography variant="h6" sx={{ fontSize: 17, mr: 2, whiteSpace: "nowrap" }}>
             GDML Viewer
           </Typography>
-          <Button variant="contained" size="small" startIcon={<FolderOpenIcon />} onClick={openDialog} disabled={!!loading}>
-            Open
-          </Button>
-          <ToolButton title="Reload (Ctrl+R)" onClick={() => reload()} disabled={!scene || !!loading}>
+          <Tooltip title={`Open a GDML file (${shortcutLabel("open")})`}>
+            <Button variant="contained" size="small" startIcon={<FolderOpenIcon />} onClick={openDialog} disabled={!!loading}>
+              Open
+            </Button>
+          </Tooltip>
+          <ToolButton title={`Reload (${shortcutLabel("reload")})`} onClick={() => reload()} disabled={!scene || !!loading}>
             <RefreshIcon />
           </ToolButton>
-          <ToolButton title="Meshing options" onClick={() => setSettingsOpen(true)}>
+          <ToolButton title={`Meshing options (${shortcutLabel("meshing")})`} onClick={() => setSettingsOpen(true)}>
             <SettingsIcon />
           </ToolButton>
           <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-          <ToolButton title="Fit view (A)" onClick={() => useViewer.getState().requestFit("visible")} disabled={!scene}>
+          <ToolButton title={`Fit view (${shortcutLabel("fitAll")})`} onClick={() => useViewer.getState().requestFit("visible")} disabled={!scene}>
             <FitScreenIcon />
           </ToolButton>
-          <ToolButton title="Show all volumes (U)" onClick={() => useViewer.getState().showAll()} disabled={!scene}>
+          <ToolButton title={`Show all volumes (${shortcutLabel("showAll")})`} onClick={() => useViewer.getState().showAll()} disabled={!scene}>
             <VisibilityIcon />
           </ToolButton>
-          <ToolButton title="Check overlaps" onClick={() => setOverlapOpen(true)} disabled={!scene}>
+          <ToolButton title={`Check overlaps (${shortcutLabel("overlaps")})`} onClick={() => setOverlapOpen(true)} disabled={!scene}>
             <RuleIcon />
           </ToolButton>
-          <ToolButton title="Save screenshot" onClick={() => useViewer.getState().requestScreenshot()} disabled={!scene}>
+          <ToolButton title={`Save screenshot (${shortcutLabel("screenshot")})`} onClick={() => useViewer.getState().requestScreenshot()} disabled={!scene}>
             <CameraAltIcon />
           </ToolButton>
-          <ToolButton title="Export" onClick={(e) => setExportAnchor(e.currentTarget)} disabled={!scene}>
+          <ToolButton
+            title={`Export (${shortcutLabel("export")})`}
+            buttonRef={exportButton}
+            onClick={(e) => setExportAnchor(e.currentTarget)}
+            disabled={!scene}
+          >
             <FileDownloadIcon />
           </ToolButton>
           <Box sx={{ flex: 1, minWidth: 8 }} />
           <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: 360 }}>
             {scene?.meta.fileName}
           </Typography>
-          <ToolButton title={darkMode ? "Light theme" : "Dark theme"} onClick={() => set({ darkMode: !darkMode })}>
+          <ToolButton title={`${darkMode ? "Light theme" : "Dark theme"} (${shortcutLabel("theme")})`} onClick={() => set({ darkMode: !darkMode })}>
             {darkMode ? <LightModeIcon /> : <DarkModeIcon />}
           </ToolButton>
-          <ToolButton title="Toggle properties panel" onClick={() => setRightOpen(!rightOpen)}>
+          <ToolButton title={`Toggle properties panel (${shortcutLabel("toggleRight")})`} onClick={() => setRightOpen(!rightOpen)}>
             <ViewSidebarIcon />
+          </ToolButton>
+          <ToolButton title={`Keyboard shortcuts (${shortcutLabel("help")})`} onClick={() => setShortcutsOpen(true)}>
+            <KeyboardIcon />
           </ToolButton>
           <ToolButton title="About GDML Viewer (F1)" onClick={() => setAboutOpen(true)}>
             <HelpOutlineIcon />
@@ -273,6 +379,7 @@ export default function App() {
       </AppBar>
 
       <Box sx={{ flex: 1, display: "flex", minHeight: 0 }}>
+        {leftOpen && (
         <Paper square elevation={0} sx={{ width: leftWidth, display: "flex", flexDirection: "column", borderRight: 1, borderColor: "divider", minHeight: 0 }}>
           <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth" sx={{ minHeight: 40, borderBottom: 1, borderColor: "divider" }}>
             <Tab icon={<AccountTreeIcon fontSize="small" />} iconPosition="start" label="Volumes" sx={{ minHeight: 40 }} />
@@ -285,14 +392,18 @@ export default function App() {
             {tab === 2 && <InfoPanel />}
           </Box>
         </Paper>
-        <Box
-          onPointerDown={startResize}
-          sx={{ width: 5, cursor: "col-resize", flexShrink: 0, "&:hover": { bgcolor: "primary.main" }, ml: "-3px", zIndex: 3 }}
-        />
+        )}
+        {leftOpen && (
+          <Box
+            onPointerDown={startResize}
+            sx={{ width: 5, cursor: "col-resize", flexShrink: 0, "&:hover": { bgcolor: "primary.main" }, ml: "-3px", zIndex: 3 }}
+          />
+        )}
 
         <Box sx={{ flex: 1, position: "relative", minWidth: 0 }}>
           <Viewport />
           {scene && <ViewControls />}
+          {scene && showLegend && <ColorLegend />}
           {!scene && !loading && <EmptyState onOpen={openDialog} />}
           {loading && <LoadingCard progress={loading} />}
           {dragging && (
@@ -352,6 +463,7 @@ export default function App() {
       />
       <OverlapDialog open={overlapOpen} onClose={() => setOverlapOpen(false)} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <Snackbar open={!!error} onClose={() => setError(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert severity="error" onClose={() => setError(null)} variant="filled" sx={{ maxWidth: 720, wordBreak: "break-word" }}>
           {error}
@@ -368,16 +480,40 @@ export default function App() {
   );
 }
 
+const st = () => useViewer.getState();
+const maxDepth = () => st().scene?.meta.stats.maxDepth ?? 0;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+function withSelection(f: (id: number) => void) {
+  const id = st().selected;
+  if (id !== null) f(id);
+}
+
+function moveSection(delta: number) {
+  // turns the plane on (along X) if it is off
+  st().set({ clipAxis: st().clipAxis === "none" ? "x" : st().clipAxis, clipPosition: clamp(st().clipPosition + delta, 0, 1) });
+}
+
+/** Screen direction of an arrow key, scaled. */
+function arrow(key: string, step: number): [number, number] {
+  if (key === "ArrowLeft") return [-step, 0];
+  if (key === "ArrowRight") return [step, 0];
+  if (key === "ArrowUp") return [0, step];
+  return [0, -step];
+}
+
 function ToolButton(props: {
   title: string;
   onClick: (e: React.MouseEvent<HTMLElement>) => void;
   disabled?: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
   children: React.ReactNode;
 }) {
   return (
     <Tooltip title={props.title}>
       <span>
-        <IconButton size="small" onClick={props.onClick} disabled={props.disabled} aria-label={props.title}>
+        <IconButton size="small" ref={props.buttonRef} onClick={props.onClick} disabled={props.disabled} aria-label={props.title}>
           {props.children}
         </IconButton>
       </span>
@@ -400,7 +536,8 @@ function EmptyState({ onOpen }: { onOpen: () => void }) {
           Open file…
         </Button>
         <Typography variant="caption" component="div" color="text.secondary" sx={{ mt: 2 }}>
-          Shortcuts: Ctrl+O open · A fit all · F fit selection · H hide · I isolate · U show all · 1/2/3 render mode · F1 about
+          Press <Keys keys={displayKeys("?")} /> for keyboard shortcuts, <Keys keys={displayKeys("Mod+O")} /> to open a file
+          and <Keys keys={displayKeys("Mod+Q")} /> to quit.
         </Typography>
       </Paper>
     </Box>

@@ -136,7 +136,7 @@ function InstancedVolumes(props: {
   const hidden = useViewer((s) => s.hidden);
   const hiddenMaterials = useViewer((s) => s.hiddenMaterials);
   const displayDepth = useViewer((s) => s.displayDepth);
-  const materialColors = useViewer((s) => s.materialColors);
+  const nodeColors = useViewer((s) => s.coloring?.nodeColors);
   const selected = useViewer((s) => s.selected);
   const invalidate = useThree((s) => s.invalidate);
 
@@ -149,7 +149,7 @@ function InstancedVolumes(props: {
       const n = nodes[id];
       const visible = isNodeVisible(n, hidden, hiddenMaterials, displayDepth);
       mesh.setMatrixAt(i, visible ? m.fromArray(n.matrix) : ZERO);
-      color.set(id === selected ? SELECTION_COLOR : (materialColors[n.material] ?? "#cccccc"));
+      color.set(id === selected ? SELECTION_COLOR : (nodeColors?.[id] ?? "#cccccc"));
       mesh.setColorAt(i, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -157,7 +157,7 @@ function InstancedVolumes(props: {
     mesh.computeBoundingSphere();
     mesh.computeBoundingBox();
     invalidate();
-  }, [ids, nodes, hidden, hiddenMaterials, displayDepth, materialColors, selected, invalidate]);
+  }, [ids, nodes, hidden, hiddenMaterials, displayDepth, nodeColors, selected, invalidate]);
 
   return (
     <instancedMesh
@@ -281,6 +281,7 @@ function CameraController() {
   const invalidate = useThree((s) => s.invalidate);
   const fitRequest = useViewer((s) => s.fitRequest);
   const viewRequest = useViewer((s) => s.viewRequest);
+  const cameraRequest = useViewer((s) => s.cameraRequest);
   const light = useRef<THREE.DirectionalLight>(null);
 
   const fit = (box: THREE.Box3, dir?: THREE.Vector3) => {
@@ -321,6 +322,36 @@ function CameraController() {
     invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewRequest, controls]);
+
+  // Keyboard camera moves.
+  useEffect(() => {
+    if (!controls || cameraRequest.n === 0) return;
+    const nudge = cameraRequest.nudge;
+    const offset = camera.position.clone().sub(controls.target);
+    if (nudge.kind === "zoom") {
+      offset.multiplyScalar(nudge.factor);
+      camera.position.copy(controls.target).add(offset);
+    } else if (nudge.kind === "orbit") {
+      // turn around the vertical axis, then tilt, keeping clear of the poles
+      const s = new THREE.Spherical().setFromVector3(offset);
+      s.theta -= nudge.dx * Math.PI;
+      s.phi = Math.min(Math.PI - 1e-3, Math.max(1e-3, s.phi - nudge.dy * Math.PI));
+      offset.setFromSpherical(s);
+      camera.position.copy(controls.target).add(offset);
+    } else {
+      // pan in the screen plane by a fraction of the visible height
+      const h = 2 * offset.length() * Math.tan((camera.fov * Math.PI) / 360);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      const move = right.multiplyScalar(nudge.dx * h).addScaledVector(up, nudge.dy * h);
+      camera.position.add(move);
+      controls.target.add(move);
+    }
+    camera.lookAt(controls.target);
+    controls.update();
+    invalidate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraRequest, controls]);
 
   const sceneBox = useSceneBox();
   const sceneRadius = useMemo(() => Math.max(sceneBox.getSize(new THREE.Vector3()).length() / 2, 1), [sceneBox]);

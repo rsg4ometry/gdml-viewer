@@ -17,24 +17,26 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
+import { COLOR_BY, type ColorBy } from "../coloring";
+import { shortcutLabel } from "../shortcuts";
 import { useViewer, type ViewDirection } from "../state/store";
 import type { ClipAxis, RenderMode } from "../types";
 
-const VIEWS: [ViewDirection, string][] = [
-  ["iso", "Iso"],
-  ["front", "+Z"],
-  ["back", "−Z"],
-  ["right", "+X"],
-  ["left", "−X"],
-  ["top", "+Y"],
-  ["bottom", "−Y"],
+const VIEWS: [ViewDirection, string, string][] = [
+  ["iso", "Iso", "0"],
+  ["front", "+Z", "Z"],
+  ["back", "−Z", "Shift+Z"],
+  ["right", "+X", "X"],
+  ["left", "−X", "Shift+X"],
+  ["top", "+Y", "Y"],
+  ["bottom", "−Y", "Shift+Y"],
 ];
 
 /** Display options floating over the 3D view. */
 export default function ViewControls() {
-  const [open, setOpen] = useState(true);
   const st = useViewer();
+  const open = st.showDisplayPanel;
+  const setOpen = (v: boolean) => st.set({ showDisplayPanel: v });
   const maxDepth = st.scene?.meta.stats.maxDepth ?? 0;
 
   return (
@@ -44,7 +46,7 @@ export default function ViewControls() {
         <Typography variant="subtitle2" sx={{ flex: 1 }}>
           Display
         </Typography>
-        <IconButton size="small" onClick={() => setOpen(!open)} aria-label={open ? "Collapse" : "Expand"}>
+        <IconButton size="small" onClick={() => setOpen(!open)} aria-label={open ? "Collapse (D)" : "Expand (D)"} title={open ? "Collapse (D)" : "Expand (D)"}>
           <ExpandLessIcon fontSize="small" sx={{ transform: open ? "none" : "rotate(180deg)", transition: "transform .2s" }} />
         </IconButton>
       </Box>
@@ -64,7 +66,7 @@ export default function ViewControls() {
           </ToggleButtonGroup>
           {st.renderMode === "transparent" && (
             <LabeledSlider
-              label="Opacity"
+              label="Opacity ({ })"
               value={st.opacity}
               min={0.05}
               max={1}
@@ -73,9 +75,27 @@ export default function ViewControls() {
               format={(v) => `${Math.round(v * 100)}%`}
             />
           )}
+          <Box>
+            <Typography variant="caption" color="text.secondary">
+              Colour by (C)
+            </Typography>
+            <Select
+              size="small"
+              fullWidth
+              value={st.colorBy}
+              onChange={(e) => st.setColorBy(e.target.value as ColorBy)}
+              inputProps={{ "aria-label": "Colour by" }}
+            >
+              {COLOR_BY.map((c) => (
+                <MenuItem key={c.value} value={c.value}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </Box>
           {maxDepth > 0 && (
             <LabeledSlider
-              label="Depth shown"
+              label="Depth shown ([ ])"
               value={Math.min(st.displayDepth, maxDepth)}
               min={0}
               max={maxDepth}
@@ -87,7 +107,7 @@ export default function ViewControls() {
           )}
           <Box>
             <Typography variant="caption" color="text.secondary">
-              Section plane
+              Section plane (S)
             </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
               <Select
@@ -123,8 +143,8 @@ export default function ViewControls() {
               Camera
             </Typography>
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-              {VIEWS.map(([dir, label]) => (
-                <Tooltip key={dir} title={dir === "iso" ? "Isometric view" : `Look from ${label}`}>
+              {VIEWS.map(([dir, label, key]) => (
+                <Tooltip key={dir} title={`${dir === "iso" ? "Isometric view" : `Look from ${label}`} (${key})`}>
                   <ToggleButton value={dir} size="small" sx={{ px: 1, py: 0.25, minWidth: 0 }} onClick={() => st.requestView(dir)}>
                     {label}
                   </ToggleButton>
@@ -135,11 +155,11 @@ export default function ViewControls() {
           <Stack direction="row" sx={{ justifyContent: "space-between" }}>
             <FormControlLabel
               control={<Switch size="small" checked={st.showAxes} onChange={(e) => st.set({ showAxes: e.target.checked })} />}
-              label={<Typography variant="body2">Axes</Typography>}
+              label={<Typography variant="body2">Axes ({shortcutLabel("axes")})</Typography>}
             />
             <FormControlLabel
               control={<Switch size="small" checked={st.showGrid} onChange={(e) => st.set({ showGrid: e.target.checked })} />}
-              label={<Typography variant="body2">Grid</Typography>}
+              label={<Typography variant="body2">Grid ({shortcutLabel("grid")})</Typography>}
             />
           </Stack>
         </Stack>

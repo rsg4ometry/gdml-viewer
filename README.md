@@ -174,8 +174,9 @@ warn when they are first opened.
 
 The page in `site/` is published to
 [rsg4ometry.github.io/gdml-viewer](https://rsg4ometry.github.io/gdml-viewer/)
-by `.github/workflows/pages.yml` each time a release is published, with
-download buttons for that release. Run the workflow from the Actions tab to
+by `.github/workflows/pages.yml`, with download buttons for the latest
+release. The release workflow starts it on `main` after each release. Run it
+from the Actions tab (on `main`) after publishing a release by hand, or to
 publish changes to the page between releases. To preview it locally:
 
 ```sh

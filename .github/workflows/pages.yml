@@ -1,16 +1,14 @@
 name: pages
 
 # Publishes the website in site/ to GitHub Pages, with download links for the
-# latest release. release.yml calls this after it publishes a release (events
-# caused by GITHUB_TOKEN, such as that release, don't start workflows on their
-# own). It also runs for releases published by hand, and on demand.
+# latest release. release.yml starts this on main after it publishes a
+# release; run it from the Actions tab (on main) after publishing a release by
+# hand or to publish changes to the page. It must run on main: the
+# github-pages environment only accepts deployments from the default branch.
 #
 # One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
 
 on:
-  workflow_call:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:

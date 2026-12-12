@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small toy detector to try the viewer with. It uses constants and
+     expressions, booleans, a polycone, an assembly, a replica, a division,
+     a reflected placement and both NIST and user-defined materials. -->
+<gdml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="http://service-spi.web.cern.ch/service-spi/app/releases/GDML/schema/gdml.xsd">
+  <define>
+    <constant name="world_size" value="6000"/>
+    <constant name="barrel_rmin" value="600"/>
+    <constant name="barrel_rmax" value="1200"/>
+    <constant name="barrel_len" value="2400"/>
+    <constant name="n_layers" value="12"/>
+    <constant name="n_modules" value="16"/>
+    <quantity name="beam_r" type="length" value="4" unit="cm"/>
+    <position name="center" x="0" y="0" z="0"/>
+    <rotation name="identity" x="0" y="0" z="0"/>
+    <position name="endcap_pos" x="0" y="0" z="barrel_len/2 + 150"/>
+    <rotation name="tilt" x="0" y="0" z="45" unit="deg"/>
+  </define>
+
+  <materials>
+    <element name="Hydrogen" formula="H" Z="1"><atom value="1.008"/></element>
+    <element name="Carbon" formula="C" Z="6"><atom value="12.011"/></element>
+    <material name="Scintillator" state="solid">
+      <D value="1.032" unit="g/cm3"/>
+      <composite n="9" ref="Carbon"/>
+      <composite n="10" ref="Hydrogen"/>
+    </material>
+    <material name="Absorber" state="solid">
+      <D value="9.0" unit="g/cm3"/>
+      <fraction n="0.9" ref="G4_Pb"/>
+      <fraction n="0.1" ref="G4_Sb"/>
+    </material>
+  </materials>
+
+  <solids>
+    <box name="world_s" x="world_size" y="world_size" z="world_size"/>
+
+    <!-- beam pipe: a polycone with flared ends -->
+    <polycone name="beampipe_s" startphi="0" deltaphi="360" aunit="deg" lunit="mm">
+      <zplane z="-2600" rmin="beam_r*1.6" rmax="beam_r*1.6 + 2"/>
+      <zplane z="-1300" rmin="beam_r" rmax="beam_r + 2"/>
+      <zplane z="1300" rmin="beam_r" rmax="beam_r + 2"/>
+      <zplane z="2600" rmin="beam_r*1.6" rmax="beam_r*1.6 + 2"/>
+    </polycone>
+
+    <!-- inner tracker: thin cylindrical layers -->
+    <tube name="tracker_shell_s" rmin="100" rmax="102" z="1800" deltaphi="360" aunit="deg"/>
+    <tube name="tracker_shell2_s" rmin="250" rmax="252" z="1800" deltaphi="360" aunit="deg"/>
+    <tube name="tracker_shell3_s" rmin="420" rmax="422" z="1800" deltaphi="360" aunit="deg"/>
+
+    <!-- calorimeter barrel, divided in phi and replicated in radius -->
+    <tube name="calo_s" rmin="barrel_rmin" rmax="barrel_rmax" z="barrel_len" deltaphi="360" aunit="deg"/>
+    <tube name="calo_module_s" rmin="barrel_rmin" rmax="barrel_rmax" z="barrel_len" deltaphi="360/n_modules" aunit="deg"/>
+    <tube name="calo_layer_s" rmin="barrel_rmin" rmax="barrel_rmin + (barrel_rmax-barrel_rmin)/n_layers" z="barrel_len" deltaphi="360/n_modules" aunit="deg"/>
+
+    <!-- end caps: a disc with holes (boolean subtraction) -->
+    <tube name="endcap_disc_s" rmin="60" rmax="1200" z="200" deltaphi="360" aunit="deg"/>
+    <box name="endcap_window_s" x="300" y="300" z="400"/>
+    <subtraction name="endcap_cut1_s">
+      <first ref="endcap_disc_s"/><second ref="endcap_window_s"/>
+      <position name="w1" x="700" y="0" z="0"/>
+    </subtraction>
+    <subtraction name="endcap_s">
+      <first ref="endcap_cut1_s"/><second ref="endcap_window_s"/>
+      <position name="w2" x="-700" y="0" z="0"/>
+    </subtraction>
+
+    <!-- muon chambers: trapezoids grouped in an assembly -->
+    <trd name="muon_chamber_s" x1="600" x2="900" y1="2600" y2="2600" z="120"/>
+    <torus name="magnet_coil_s" rmin="0" rmax="80" rtor="1450" startphi="0" deltaphi="360" aunit="deg"/>
+    <sphere name="target_s" rmin="0" rmax="20" startphi="0" deltaphi="360" starttheta="0" deltatheta="180" aunit="deg"/>
+  </solids>
+
+  <structure>
+    <volume name="beampipe_lv">
+      <materialref ref="G4_Be"/><solidref ref="beampipe_s"/>
+    </volume>
+    <volume name="target_lv">
+      <materialref ref="G4_W"/><solidref ref="target_s"/>
+    </volume>
+    <volume name="tracker_shell_lv">
+      <materialref ref="G4_Si"/><solidref ref="tracker_shell_s"/>
+    </volume>
+    <volume name="tracker_shell2_lv">
+      <materialref ref="G4_Si"/><solidref ref="tracker_shell2_s"/>
+    </volume>
+    <volume name="tracker_shell3_lv">
+      <materialref ref="G4_Si"/><solidref ref="tracker_shell3_s"/>
+    </volume>
+
+    <volume name="calo_layer_lv">
+      <materialref ref="Scintillator"/><solidref ref="calo_layer_s"/>
+      <auxiliary auxtype="SensDet" auxvalue="CaloSD"/>
+    </volume>
+    <volume name="calo_module_lv">
+      <materialref ref="Absorber"/><solidref ref="calo_module_s"/>
+      <replicavol number="n_layers">
+        <volumeref ref="calo_layer_lv"/>
+        <replicate_along_axis>
+          <direction rho="1"/>
+          <width value="(barrel_rmax-barrel_rmin)/n_layers" unit="mm"/>
+          <offset value="barrel_rmin" unit="mm"/>
+        </replicate_along_axis>
+      </replicavol>
+    </volume>
+    <volume name="calo_lv">
+      <materialref ref="G4_AIR"/><solidref ref="calo_s"/>
+      <divisionvol axis="kPhi" number="n_modules" unit="deg" width="0" offset="0">
+        <volumeref ref="calo_module_lv"/>
+      </divisionvol>
+    </volume>
+
+    <volume name="endcap_lv">
+      <materialref ref="G4_Fe"/><solidref ref="endcap_s"/>
+    </volume>
+    <volume name="muon_chamber_lv">
+      <materialref ref="G4_Ar"/><solidref ref="muon_chamber_s"/>
+    </volume>
+    <volume name="magnet_coil_lv">
+      <materialref ref="G4_Cu"/><solidref ref="magnet_coil_s"/>
+    </volume>
+
+    <assembly name="muon_station">
+      <physvol name="muon_top"><volumeref ref="muon_chamber_lv"/>
+        <position name="mt" x="0" y="1650" z="0"/><rotation name="mtr" x="90" unit="deg"/></physvol>
+      <physvol name="muon_bottom"><volumeref ref="muon_chamber_lv"/>
+        <position name="mb" x="0" y="-1650" z="0"/><rotation name="mbr" x="-90" unit="deg"/></physvol>
+      <physvol name="muon_left"><volumeref ref="muon_chamber_lv"/>
+        <position name="ml" x="-1650" y="0" z="0"/><rotation name="mlr" x="90" y="90" unit="deg"/></physvol>
+      <physvol name="muon_right"><volumeref ref="muon_chamber_lv"/>
+        <position name="mr" x="1650" y="0" z="0"/><rotation name="mrr" x="90" y="-90" unit="deg"/></physvol>
+    </assembly>
+
+    <volume name="world_lv">
+      <materialref ref="G4_Galactic"/><solidref ref="world_s"/>
+      <physvol name="beampipe"><volumeref ref="beampipe_lv"/><positionref ref="center"/></physvol>
+      <physvol name="target"><volumeref ref="target_lv"/></physvol>
+      <physvol name="tracker_shell_1"><volumeref ref="tracker_shell_lv"/></physvol>
+      <physvol name="tracker_shell_2"><volumeref ref="tracker_shell2_lv"/></physvol>
+      <physvol name="tracker_shell_3"><volumeref ref="tracker_shell3_lv"/></physvol>
+      <physvol name="calorimeter"><volumeref ref="calo_lv"/></physvol>
+      <physvol name="endcap_pos"><volumeref ref="endcap_lv"/><positionref ref="endcap_pos"/></physvol>
+      <!-- the negative end cap is the mirror image of the positive one -->
+      <physvol name="endcap_neg"><volumeref ref="endcap_lv"/>
+        <position name="en" x="0" y="0" z="-(barrel_len/2 + 150)"/><scale name="mirror" x="1" y="1" z="-1"/></physvol>
+      <physvol name="coil_pos"><volumeref ref="magnet_coil_lv"/><position name="cp" x="0" y="0" z="1500"/></physvol>
+      <physvol name="coil_neg"><volumeref ref="magnet_coil_lv"/><position name="cn" x="0" y="0" z="-1500"/></physvol>
+      <physvol name="muon_station_A"><volumeref ref="muon_station"/><rotationref ref="tilt"/></physvol>
+    </volume>
+  </structure>
+
+  <setup name="Default" version="1.0">
+    <world ref="world_lv"/>
+  </setup>
+</gdml>

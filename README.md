@@ -1,0 +1,143 @@
+# GDML Viewer
+
+A cross-platform desktop viewer for [GDML](https://gdml.web.cern.ch/) (Geant4)
+geometry files. It runs on Linux, Windows and macOS.
+
+* **Backend:** Rust + [Tauri 2](https://tauri.app). GDML parsing, placement
+  flattening, meshing, overlap checks, masses and export all use
+  [rsg4ometry](https://github.com/rsg4ometry/rsg4ometry), a pure-Rust port of
+  pyg4ometry. It needs no Geant4, ROOT, VTK or Python.
+* **Frontend:** React 19 + TypeScript (Vite). The 3D view uses three.js via
+  [react-three-fiber](https://r3f.docs.pmnd.rs/) and drei. The UI is built
+  with [MUI](https://mui.com/).
+
+![screenshot](docs/screenshot.png)
+
+## Features
+
+* Open a file with a dialog, by dragging it onto the window, from the command
+  line (`gdml-viewer detector.gdml`) or through the `.gdml` file association.
+* Every GDML solid that rsg4ometry supports: booleans, tessellated solids,
+  twisted solids and more. Volumes can be placed directly, through assemblies,
+  replicas, divisions or parameterisations, and reflected placements are
+  handled.
+* Volume hierarchy tree: search, per-volume visibility (Shift-click hides or
+  shows the daughters too), and a context menu to isolate a volume, hide or
+  show a subtree or every placement of a logical volume, zoom, and copy the
+  path.
+* Materials panel: show or hide volumes by material and pick colours. Shows
+  density, state and whether the material is NIST.
+* Properties panel: logical volume, solid type and evaluated parameters, the
+  world-frame placement, material composition and auxiliary info. A button
+  computes the solid volume, its mass and the mass including daughters.
+* Display: solid, transparent (with an opacity slider) or wireframe rendering;
+  a depth limit; X/Y/Z section planes; preset camera views; axes, grid and a
+  view gizmo.
+* Click to select a volume, double-click to zoom to it.
+* Overlap checker: daughter–daughter overlaps, protrusions from the mother and,
+  optionally, coplanar surfaces. Click a finding to highlight its volumes.
+* Export to STL, OBJ, PLY or VTK, or re-write the GDML through rsg4ometry.
+  Save PNG screenshots.
+* Mesh quality (nslice/nstack) and a maximum load depth can be set for very
+  large geometries.
+* Light and dark themes.
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| Ctrl/Cmd+O | Open file |
+| Ctrl/Cmd+R | Reload file |
+| A | Fit all visible volumes |
+| F | Fit the selection |
+| H | Hide the selection |
+| I | Isolate the selection (with daughters) |
+| U | Show everything |
+| 1 / 2 / 3 | Solid / transparent / wireframe |
+| Esc | Clear the selection and highlights |
+
+## Building
+
+### Prerequisites
+
+* [Rust](https://rustup.rs) 1.92 or newer
+* [Node.js](https://nodejs.org) 20.19+ or 22.12+ with npm
+* The platform's Tauri dependencies (see the
+  [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)):
+  * **Linux (Debian/Ubuntu):**
+    `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
+  * **Linux (Fedora):**
+    `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel`
+    plus `sudo dnf group install c-development`
+  * **Windows:** Microsoft C++ Build Tools ("Desktop development with C++")
+    and WebView2, which is preinstalled on Windows 10 and 11
+  * **macOS:** Xcode Command Line Tools (`xcode-select --install`)
+
+### Commands
+
+```sh
+npm install              # frontend dependencies and the Tauri CLI
+npm run tauri dev        # run in development mode with hot reload
+npm run tauri build      # release build and installers for this platform
+```
+
+Installers are written to `src-tauri/target/release/bundle/`: `.deb`, `.rpm`
+and `.AppImage` on Linux, `.msi` and `.exe` (NSIS) on Windows, `.app` and
+`.dmg` on macOS. Tauri does not cross-compile, so build each platform on that
+platform. The GitHub Actions workflow in `.github/workflows/build.yml` builds
+all three.
+
+### Tests
+
+```sh
+cd src-tauri && cargo test   # backend: scene building, IPC commands, export
+npm run typecheck            # frontend type check
+```
+
+`examples/sample_detector.gdml` is a small toy detector for trying the viewer.
+It uses booleans, a polycone, an assembly, a replica, a division, a reflection
+and custom materials. To time the backend on any file:
+
+```sh
+cd src-tauri
+GDML_VIEWER_BENCH=/path/to/file.gdml cargo test --release bench_file -- --ignored --nocapture
+```
+
+## Architecture
+
+```
+src-tauri/src/scene.rs   GDML → flattened placement tree → shared meshes + per-volume transforms
+src-tauri/src/lib.rs     Tauri commands: load_gdml, take_mesh_data, volume_details,
+                         volume_properties, check_overlaps, export_file, save_bytes, ...
+src/api.ts               typed wrappers; turns the binary mesh buffer into BufferGeometries
+src/state/store.ts       zustand store: scene, visibility, selection, display options
+src/components/          Viewport (r3f), HierarchyTree, MaterialsPanel, PropertiesPanel,
+                         ViewControls, OverlapDialog, SettingsDialog, InfoPanel
+```
+
+* `rsg4ometry::analysis::flatten` expands the world into placed volumes:
+  physical volumes, assembly members, and replica, division and parameterised
+  copies.
+* Each distinct solid is meshed once in its own frame. Identical replica or
+  division copies share a mesh. The frontend draws all placements of a mesh as
+  one `THREE.InstancedMesh`, so tens of thousands of volumes stay
+  interactive.
+* Mesh data reaches the webview as a single binary buffer (`f32` positions,
+  `u32` indices) through `tauri::ipc::Response`, not as JSON. Metadata (the
+  tree, transforms, materials and statistics) travels as JSON.
+* Heavy work (loading, mass, overlap checks, export) runs on a blocking
+  thread. Loading reports progress to the UI through the `load-progress`
+  event.
+
+## Notes and limitations
+
+* As in Geant4 visualisation, mother volumes are drawn whole: daughters are
+  not subtracted. Use transparent mode, the depth slider or "isolate" to look
+  inside.
+* Section planes cut the surfaces but do not cap them.
+* The world volume is hidden by default. It must be a logical volume, not an
+  assembly.
+* Overlap checks and masses use rsg4ometry's BSP mesh booleans with its
+  default tolerances. See the rsg4ometry README for their limits.
+* **Linux:** if the window stays blank or WebGL fails (seen with some NVIDIA
+  drivers and WebKitGTK), start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.

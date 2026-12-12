@@ -1,0 +1,33 @@
+[package]
+name = "gdml-viewer"
+version = "0.1.0"
+description = "Cross-platform 3D viewer for GDML (Geant4) geometry, powered by rsg4ometry"
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "gdml_viewer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rsg4ometry = { git = "https://github.com/rsg4ometry/rsg4ometry", rev = "a077ab6fbca071b3b4dbf55539a2922450720352" }
+
+# Meshing and CSG are compute heavy: optimise the geometry kernel even in
+# debug builds so `tauri dev` stays usable on large files.
+[profile.dev.package.rsg4ometry]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

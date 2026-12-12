@@ -29,7 +29,9 @@ fn build_info() {
     let mut rsg = String::from("unknown");
     if let Some(block) = lock.split("[[package]]").find(|b| b.contains("name = \"rsg4ometry\"")) {
         let field = |k: &str| {
-            block.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim_matches(|c| c == ' ' || c == '=' || c == '"').to_string()))
+            block.lines().find_map(|l| {
+                l.strip_prefix(k).map(|v| v.trim_matches(|c| c == ' ' || c == '=' || c == '"').to_string())
+            })
         };
         rsg = field("version").unwrap_or(rsg);
         // git dependency: "git+https://...?tag=v0.1.0#<commit>"

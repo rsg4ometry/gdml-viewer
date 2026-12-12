@@ -47,7 +47,12 @@ struct LoadOptions {
 /// Parse and mesh a GDML file. Returns the scene metadata; fetch the mesh
 /// buffer afterwards with `take_mesh_data`.
 #[tauri::command]
-async fn load_gdml<R: tauri::Runtime>(app: AppHandle<R>, state: State<'_, AppState>, path: String, options: LoadOptions) -> Result<SceneMeta, String> {
+async fn load_gdml<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    path: String,
+    options: LoadOptions,
+) -> Result<SceneMeta, String> {
     let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let opts = MeshOptions {
         nslice: options.nslice.unwrap_or(16).clamp(3, 512),
@@ -202,8 +207,16 @@ fn material_details(reg: &Registry, name: &str) -> MaterialDetails {
                 MaterialKind::SingleElement { z, a } => (
                     "Single element".to_string(),
                     vec![
-                        ComponentOut { reference: "Z".into(), amount: reg.eval(z).map(|v| v.to_string()).unwrap_or(z.0.clone()), kind: "".into() },
-                        ComponentOut { reference: "A".into(), amount: quantity(reg, &Some(a.clone())).unwrap_or_default(), kind: "".into() },
+                        ComponentOut {
+                            reference: "Z".into(),
+                            amount: reg.eval(z).map(|v| v.to_string()).unwrap_or(z.0.clone()),
+                            kind: "".into(),
+                        },
+                        ComponentOut {
+                            reference: "A".into(),
+                            amount: quantity(reg, &Some(a.clone())).unwrap_or_default(),
+                            kind: "".into(),
+                        },
                     ],
                 ),
                 MaterialKind::Mixture(cs) => (
@@ -391,11 +404,7 @@ fn save_bytes(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected a binary request body".into());
     };
-    let path = request
-        .headers()
-        .get("path")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("missing path header")?;
+    let path = request.headers().get("path").and_then(|v| v.to_str().ok()).ok_or("missing path header")?;
     let path = percent_decode(path)?;
     std::fs::write(&path, bytes).map_err(err)
 }
@@ -435,9 +444,11 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = with_commands(tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init()))
-        .build(tauri::generate_context!())
-        .expect("error while building the GDML viewer");
+    let app = with_commands(
+        tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init()),
+    )
+    .build(tauri::generate_context!())
+    .expect("error while building the GDML viewer");
     app.run(|_handle, _event| {
         // macOS delivers files opened from Finder as an event, not in argv.
         #[cfg(target_os = "macos")]
@@ -512,7 +523,8 @@ mod tests {
         let json = |v: serde_json::Value| InvokeBody::Json(v);
         let none = tauri::http::HeaderMap::new;
 
-        let info: serde_json::Value = ipc(&webview, "app_info", json(serde_json::json!({})), none()).unwrap().deserialize().unwrap();
+        let info: serde_json::Value =
+            ipc(&webview, "app_info", json(serde_json::json!({})), none()).unwrap().deserialize().unwrap();
         assert_eq!(info["tauri"], tauri::VERSION);
         assert!(info["rsg4ometry"].as_str().unwrap().starts_with("0."), "{info}");
         assert_eq!(info["os"], std::env::consts::OS);
@@ -541,13 +553,17 @@ mod tests {
         }
         assert!(ipc(&webview, "take_mesh_data", json(args), none()).is_err());
 
-        let d: serde_json::Value =
-            ipc(&webview, "volume_details", json(serde_json::json!({ "id": 1 })), none()).unwrap().deserialize().unwrap();
+        let d: serde_json::Value = ipc(&webview, "volume_details", json(serde_json::json!({ "id": 1 })), none())
+            .unwrap()
+            .deserialize()
+            .unwrap();
         assert_eq!(d["path"], "world_lv/beampipe");
         assert_eq!(d["solidType"], "Polycone");
 
-        let p: serde_json::Value =
-            ipc(&webview, "volume_properties", json(serde_json::json!({ "id": 1 })), none()).unwrap().deserialize().unwrap();
+        let p: serde_json::Value = ipc(&webview, "volume_properties", json(serde_json::json!({ "id": 1 })), none())
+            .unwrap()
+            .deserialize()
+            .unwrap();
         assert!(p["solidVolume"].as_f64().unwrap() > 0.0);
         assert!(p["solidMass"].as_f64().unwrap() > 0.0);
 
@@ -575,7 +591,13 @@ mod tests {
         let enc: String = shot
             .to_string_lossy()
             .bytes()
-            .map(|b| if b.is_ascii_alphanumeric() || b"/._-".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || b"/._-".contains(&b) {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
             .collect();
         headers.insert("path", enc.parse().unwrap());
         ipc(&webview, "save_bytes", InvokeBody::Raw(vec![1, 2, 3]), headers).unwrap();

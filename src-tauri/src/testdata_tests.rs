@@ -366,7 +366,10 @@ fn large_compound_geometry() {
     // a full beam line: thousands of volumes; every logical volume has its
     // own solid here, so there is one mesh per distinct solid, not per placement
     assert!(meta.nodes.len() > 4000, "{} nodes", meta.nodes.len());
-    assert_eq!(meta.geometries.len(), loaded.reg.solids.values().filter(|s| meta.nodes.iter().any(|n| n.solid == s.name)).count());
+    assert_eq!(
+        meta.geometries.len(),
+        loaded.reg.solids.values().filter(|s| meta.nodes.iter().any(|n| n.solid == s.name)).count()
+    );
     assert!(meta.geometries.len() < meta.nodes.len());
     assert!(meta.stats.max_depth >= 2);
 }
@@ -381,28 +384,42 @@ fn ipc_round_trip_on_test_data() {
         .unwrap();
     let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
     let none = tauri::http::HeaderMap::new;
-    for file in ["gdml/G01/scale.gdml", "gdml/105_assembly.gdml", "gdml/human_phantom/Female/ORNLLowerLargeIntestine.gdml"] {
+    for file in
+        ["gdml/G01/scale.gdml", "gdml/105_assembly.gdml", "gdml/human_phantom/Female/ORNLLowerLargeIntestine.gdml"]
+    {
         let path = d.join(file);
         let meta: serde_json::Value = crate::tests::ipc(
             &webview,
             "load_gdml",
-            InvokeBody::Json(serde_json::json!({ "path": path, "options": { "nslice": 16, "nstack": 8, "maxDepth": null } })),
+            InvokeBody::Json(
+                serde_json::json!({ "path": path, "options": { "nslice": 16, "nstack": 8, "maxDepth": null } }),
+            ),
             none(),
         )
         .unwrap_or_else(|e| panic!("{file}: {e}"))
         .deserialize()
         .unwrap();
         let generation = meta["generation"].clone();
-        match crate::tests::ipc(&webview, "take_mesh_data", InvokeBody::Json(serde_json::json!({ "generation": generation })), none())
-            .unwrap()
+        match crate::tests::ipc(
+            &webview,
+            "take_mesh_data",
+            InvokeBody::Json(serde_json::json!({ "generation": generation })),
+            none(),
+        )
+        .unwrap()
         {
             InvokeResponseBody::Raw(b) => assert_eq!(b.len() as u64, meta["meshBytes"].as_u64().unwrap(), "{file}"),
             other => panic!("{file}: expected raw bytes, got {other:?}"),
         }
         let out = std::env::temp_dir().join(format!("gdml-viewer-td-{}.stl", std::process::id()));
         // (the phantom organ file holds only its world volume, so keep the world)
-        crate::tests::ipc(&webview, "export_file", InvokeBody::Json(serde_json::json!({ "path": out, "skipWorld": false })), none())
-            .unwrap_or_else(|e| panic!("{file}: export: {e}"));
+        crate::tests::ipc(
+            &webview,
+            "export_file",
+            InvokeBody::Json(serde_json::json!({ "path": out, "skipWorld": false })),
+            none(),
+        )
+        .unwrap_or_else(|e| panic!("{file}: export: {e}"));
         assert!(std::fs::metadata(&out).unwrap().len() > 84, "{file}: empty STL");
         std::fs::remove_file(&out).unwrap();
     }

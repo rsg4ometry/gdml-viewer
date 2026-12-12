@@ -157,7 +157,9 @@ commits. A tag with a suffix, such as `v0.2.0-rc.1`, becomes a pre-release.
 1. Set the same version in `package.json`, `src-tauri/Cargo.toml` and
    `src-tauri/tauri.conf.json`. The workflow stops if they don't match the
    tag.
-2. Commit, then tag and push:
+2. In `CHANGELOG.md`, rename the "Unreleased" section to the new version and
+   date, and update the comparison links at the bottom.
+3. Commit, then tag and push:
 
    ```sh
    git tag v0.2.0

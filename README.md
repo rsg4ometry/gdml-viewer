@@ -1,6 +1,7 @@
 # GDML Viewer
 
 [![build](https://github.com/rsg4ometry/gdml-viewer/actions/workflows/build.yml/badge.svg)](https://github.com/rsg4ometry/gdml-viewer/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/rsg4ometry/gdml-viewer)](https://github.com/rsg4ometry/gdml-viewer/releases/latest)
 
 A cross-platform desktop viewer for [GDML](https://gdml.web.cern.ch/) (Geant4)
 geometry files. It runs on Linux, Windows and macOS.
@@ -14,6 +15,22 @@ geometry files. It runs on Linux, Windows and macOS.
   with [MUI](https://mui.com/).
 
 ![screenshot](docs/screenshot.png)
+
+## Download
+
+Get the installer for your system from the
+**[latest release](https://github.com/rsg4ometry/gdml-viewer/releases/latest)**:
+
+| System | File |
+|---|---|
+| Windows | `GDML.Viewer_<version>_x64-setup.exe` or `.msi` |
+| macOS (Apple Silicon) | `GDML.Viewer_<version>_aarch64.dmg` |
+| macOS (Intel) | `GDML.Viewer_<version>_x64.dmg` |
+| Linux | `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) or `.AppImage` (any distribution) |
+
+The installers are not code-signed, so the system warns the first time you
+open the app. On macOS, right-click the app and choose **Open**. On Windows,
+click **More info**, then **Run anyway**.
 
 ## Features
 

@@ -124,6 +124,29 @@ cd src-tauri
 GDML_VIEWER_BENCH=/path/to/file.gdml cargo test --release bench_file -- --ignored --nocapture
 ```
 
+## Releasing
+
+Pushing a tag that starts with `v` runs `.github/workflows/release.yml`. It
+builds the installers on Linux, Windows and macOS (Apple Silicon and Intel)
+and publishes them as a GitHub release, with notes generated from the
+commits. A tag with a suffix, such as `v0.2.0-rc.1`, becomes a pre-release.
+
+1. Set the same version in `package.json`, `src-tauri/Cargo.toml` and
+   `src-tauri/tauri.conf.json`. The workflow stops if they don't match the
+   tag.
+2. Commit, then tag and push:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+The release stays a draft until every platform has built. If a build fails,
+fix it, delete the draft release and the tag, and push the tag again.
+
+The installers are not code-signed. macOS Gatekeeper and Windows SmartScreen
+warn when they are first opened.
+
 ## Architecture
 
 ```

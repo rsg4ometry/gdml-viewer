@@ -7,6 +7,8 @@ the GitHub release (UTC).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 
 - Colour volumes by material, logical volume, solid type, top-level branch,
@@ -81,6 +83,7 @@ First release, for Windows, macOS (Apple Silicon and Intel) and Linux.
 - Tests against the 461 GDML files of the pyg4ometry test data, run in CI on
   all platforms.
 
-[Unreleased]: https://github.com/rsg4ometry/gdml-viewer/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/rsg4ometry/gdml-viewer/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rsg4ometry/gdml-viewer/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/rsg4ometry/gdml-viewer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/rsg4ometry/gdml-viewer/releases/tag/v0.1.0

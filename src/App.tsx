@@ -52,7 +52,7 @@ import ViewControls from "./components/ViewControls";
 import Viewport from "./components/Viewport";
 import { displayKeys, findShortcut, shortcutLabel } from "./shortcuts";
 import { isNodeVisible, subtree, useViewer } from "./state/store";
-import type { LoadOptions, Progress } from "./types";
+import type { Axis, CutPlane, LoadOptions, Progress } from "./types";
 
 const EXPORTS: [string, string, string][] = [
   ["stl", "STL mesh", "Binary/ASCII STL of all volumes"],
@@ -240,11 +240,13 @@ export default function App() {
     opacityUp: () => st().set({ renderMode: "transparent", opacity: clamp(round2(st().opacity + 0.05), 0.05, 1) }),
     colorNext: () => st().cycleColorBy(1),
     colorPrevious: () => st().cycleColorBy(-1),
-    section: () => {
-      const order = ["none", "x", "y", "z"] as const;
-      st().set({ clipAxis: order[(order.indexOf(st().clipAxis) + 1) % order.length] });
-    },
-    sectionFlip: () => st().set({ clipFlip: !st().clipFlip }),
+    cutX: () => st().setCut("x", { enabled: !st().cuts.x.enabled }),
+    cutY: () => st().setCut("y", { enabled: !st().cuts.y.enabled }),
+    cutZ: () => st().setCut("z", { enabled: !st().cuts.z.enabled }),
+    section: () => st().toggleCuts(),
+    sectionFlip: () => withActiveCut((axis, cut) => st().setCut(axis, { flip: !cut.flip })),
+    caps: () => st().set({ cutCaps: !st().cutCaps }),
+    corner: () => st().set({ cutCorner: !st().cutCorner }),
     sectionBack: (e) => moveSection(e.key === "<" ? -0.002 : -0.02),
     sectionForward: (e) => moveSection(e.key === ">" ? 0.002 : 0.02),
     grid: () => st().set({ showGrid: !st().showGrid }),
@@ -490,9 +492,15 @@ function withSelection(f: (id: number) => void) {
   if (id !== null) f(id);
 }
 
+/** Runs `f` on the active cut plane, switching it on first if it is off. */
+function withActiveCut(f: (axis: Axis, cut: CutPlane) => void) {
+  const axis = st().activeCut;
+  if (!st().cuts[axis].enabled) st().setCut(axis, { enabled: true });
+  f(axis, st().cuts[axis]);
+}
+
 function moveSection(delta: number) {
-  // turns the plane on (along X) if it is off
-  st().set({ clipAxis: st().clipAxis === "none" ? "x" : st().clipAxis, clipPosition: clamp(st().clipPosition + delta, 0, 1) });
+  withActiveCut((axis, cut) => st().setCut(axis, { position: clamp(cut.position + delta, 0, 1) }));
 }
 
 /** Screen direction of an arrow key, scaled. */

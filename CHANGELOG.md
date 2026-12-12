@@ -17,6 +17,13 @@ the GitHub release (UTC).
   selection (arrow keys move through the hierarchy), visibility, display
   settings and the camera (orbit, pan, zoom and preset views). Press `?` or
   use the new toolbar button to list them all.
+- Up to three cut planes at once, one along each axis, replacing the single
+  section plane. Each has its own position (shown in mm) and side. A corner
+  mode removes only the region on the cut side of every plane. Shortcuts:
+  Alt+X/Y/Z toggle a plane, S switches them all off and on, `,` and `.`
+  move the active plane, Shift+S flips it.
+- Caps on cuts (K): the cut faces are filled in the colour of each volume,
+  with daughters drawn over their mothers. Clicking a cap selects its volume.
 - Quit with Ctrl+Q (Cmd+Q on macOS) and toggle full screen with F11.
 - Keyboard navigation in the volume tree: arrow keys, Home/End, Page Up/Down,
   `*` to expand a branch, Enter to zoom, Space to show or hide and Shift+F10

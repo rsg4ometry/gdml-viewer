@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { LoadedScene } from "../api";
 import { type Coloring, type ColorBy, COLOR_BY, computeColoring } from "../coloring";
 import { defaultMaterialColor } from "../colors";
-import type { ClipAxis, LoadOptions, NodeInfo, Progress, RenderMode } from "../types";
+import type { Axis, CutPlane, LoadOptions, NodeInfo, Progress, RenderMode } from "../types";
 
 export type ViewDirection = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
 
@@ -34,10 +34,15 @@ interface ViewerState {
 
   renderMode: RenderMode;
   opacity: number;
-  clipAxis: ClipAxis;
-  /** Clip plane position as a fraction (0..1) of the scene extent. */
-  clipPosition: number;
-  clipFlip: boolean;
+  cuts: Record<Axis, CutPlane>;
+  /** The plane moved and flipped by the keyboard. */
+  activeCut: Axis;
+  /** Planes to bring back when all cuts are switched on again (S). */
+  suspendedCuts: Axis[];
+  /** Remove only the region on the cut side of every plane (a corner), not of any plane. */
+  cutCorner: boolean;
+  /** Draw solid caps where cuts open volumes. */
+  cutCaps: boolean;
   showAxes: boolean;
   showGrid: boolean;
   darkMode: boolean;
@@ -63,6 +68,8 @@ interface ViewerState {
   toggleMaterial: (name: string) => void;
   setMaterialsVisible: (visible: boolean) => void;
   setMaterialColor: (name: string, color: string) => void;
+  setCut: (axis: Axis, change: Partial<CutPlane>) => void;
+  toggleCuts: () => void;
   setColorBy: (mode: ColorBy) => void;
   cycleColorBy: (step: 1 | -1) => void;
   setCategoryColor: (key: string, color: string) => void;
@@ -93,9 +100,15 @@ export const useViewer = create<ViewerState>((set, get) => ({
 
   renderMode: "transparent",
   opacity: 0.45,
-  clipAxis: "none",
-  clipPosition: 0.5,
-  clipFlip: false,
+  cuts: {
+    x: { enabled: false, position: 0.5, flip: false },
+    y: { enabled: false, position: 0.5, flip: false },
+    z: { enabled: false, position: 0.5, flip: false },
+  },
+  activeCut: "x",
+  suspendedCuts: [],
+  cutCorner: false,
+  cutCaps: false,
   showAxes: true,
   showGrid: false,
   darkMode: true,
@@ -168,6 +181,20 @@ export const useViewer = create<ViewerState>((set, get) => ({
     const materialColors = { ...get().materialColors, [name]: color };
     set({ materialColors, coloring: recolor({ ...get(), materialColors }) });
   },
+  setCut: (axis, change) =>
+    set({ cuts: { ...get().cuts, [axis]: { ...get().cuts[axis], ...change } }, activeCut: axis, suspendedCuts: [] }),
+  toggleCuts: () => {
+    const { cuts, suspendedCuts, activeCut } = get();
+    const on = AXES.filter((a) => cuts[a].enabled);
+    const next = { ...cuts };
+    if (on.length) {
+      for (const a of on) next[a] = { ...next[a], enabled: false };
+      set({ cuts: next, suspendedCuts: on });
+    } else {
+      for (const a of suspendedCuts.length ? suspendedCuts : [activeCut]) next[a] = { ...next[a], enabled: true };
+      set({ cuts: next, suspendedCuts: [] });
+    }
+  },
   setColorBy: (colorBy) => set({ colorBy, coloring: recolor({ ...get(), colorBy }) }),
   cycleColorBy: (step) => {
     const i = COLOR_BY.findIndex((c) => c.value === get().colorBy);
@@ -215,6 +242,8 @@ export const useViewer = create<ViewerState>((set, get) => ({
 function recolor(s: Pick<ViewerState, "scene" | "colorBy" | "materialColors" | "customColors">): Coloring | null {
   return s.scene ? computeColoring(s.scene, s.colorBy, s.materialColors, s.customColors[s.colorBy] ?? {}) : null;
 }
+
+export const AXES: Axis[] = ["x", "y", "z"];
 
 /** Ids of `id` and all its descendants. */
 export function subtree(children: number[][], id: number): number[] {

@@ -57,8 +57,12 @@ click **More info**, then **Run anyway**.
   world-frame placement, material composition and auxiliary info. A button
   computes the solid volume, its mass and the mass including daughters.
 * Display: solid, transparent (with an opacity slider) or wireframe rendering;
-  a depth limit; X/Y/Z section planes; preset camera views; axes, grid and a
-  view gizmo.
+  a depth limit; preset camera views; axes, grid and a view gizmo.
+* Cut planes: up to three at once, one along each axis, each with its own
+  position and side. With two or more, either everything on the cut side of
+  any plane is removed, or (corner mode) only the corner on the cut side of
+  all of them. Optional caps fill the cut faces in each volume's colour, with
+  daughters drawn over their mothers; click a cap to select its volume.
 * Click to select a volume, double-click to zoom to it.
 * Overlap checker: daughter–daughter overlaps, protrusions from the mother and,
   optionally, coplanar surfaces. Click a finding to highlight its volumes.
@@ -149,10 +153,15 @@ between the toolbar, panels and controls.
 | `}` | More opaque (transparent mode) |
 | `C` | Colour by the next criterion |
 | `Shift+C` | Colour by the previous criterion |
-| `S` | Section plane: off, X, Y, Z |
-| `Shift+S` | Flip the section plane |
-| `,` or `<` | Move the section plane back (< finer) |
-| `.` or `>` | Move the section plane forward (> finer) |
+| `Alt/Option+X` | Cut plane along X on/off |
+| `Alt/Option+Y` | Cut plane along Y on/off |
+| `Alt/Option+Z` | Cut plane along Z on/off |
+| `S` | All cut planes off, or back on |
+| `Shift+S` | Flip the active cut plane (the last one changed) |
+| `,` or `<` | Move the active cut plane back (< finer) |
+| `.` or `>` | Move the active cut plane forward (> finer) |
+| `K` | Caps on cut faces on/off |
+| `Alt/Option+C` | Corner cut (remove only where all planes cut) on/off |
 | `G` | Show or hide the grid |
 | `Shift+G` | Show or hide the axes |
 
@@ -348,6 +357,7 @@ src-tauri/src/lib.rs     Tauri commands: load_gdml, take_mesh_data, volume_detai
 src/api.ts               typed wrappers; turns the binary mesh buffer into BufferGeometries
 src/state/store.ts       zustand store: scene, visibility, selection, colouring, display options
 src/coloring.ts          colour-by modes: per-volume colours and the legend
+src/caps.ts              cut-plane caps: mesh/plane cross-sections, outlines and triangulation
 src/shortcuts.ts         keyboard shortcut table, used by the key handler and the shortcuts dialog
 src/components/          Viewport (r3f), HierarchyTree, MaterialsPanel, PropertiesPanel,
                          ViewControls, ColorLegend, OverlapDialog, SettingsDialog, InfoPanel,

@@ -128,7 +128,16 @@ export interface OverlapResult {
 }
 
 export type RenderMode = "solid" | "transparent" | "wireframe";
-export type ClipAxis = "none" | "x" | "y" | "z";
+export type Axis = "x" | "y" | "z";
+
+/** A cut plane perpendicular to one axis. */
+export interface CutPlane {
+  enabled: boolean;
+  /** Position as a fraction (0..1) of the scene extent along the axis. */
+  position: number;
+  /** Cut away the low side instead of the high side. */
+  flip: boolean;
+}
 
 export interface AppInfo {
   name: string;

@@ -1,4 +1,5 @@
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import TuneIcon from "@mui/icons-material/Tune";
 import {
   Box,
@@ -19,8 +20,9 @@ import {
 } from "@mui/material";
 import { COLOR_BY, type ColorBy } from "../coloring";
 import { shortcutLabel } from "../shortcuts";
-import { useViewer, type ViewDirection } from "../state/store";
-import type { ClipAxis, RenderMode } from "../types";
+import { AXES, useViewer, type ViewDirection } from "../state/store";
+import type { Axis, RenderMode } from "../types";
+import { useSceneBox } from "./Viewport";
 
 const VIEWS: [ViewDirection, string, string][] = [
   ["iso", "Iso", "0"],
@@ -40,7 +42,7 @@ export default function ViewControls() {
   const maxDepth = st.scene?.meta.stats.maxDepth ?? 0;
 
   return (
-    <Paper elevation={4} sx={{ position: "absolute", top: 12, right: 12, width: 260, zIndex: 2, opacity: 0.96 }}>
+    <Paper elevation={4} sx={{ position: "absolute", top: 12, right: 12, width: 260, maxHeight: "calc(100% - 24px)", overflow: "auto", zIndex: 2, opacity: 0.96 }}>
       <Box sx={{ display: "flex", alignItems: "center", px: 1.5, py: 0.5 }}>
         <TuneIcon fontSize="small" sx={{ mr: 1 }} />
         <Typography variant="subtitle2" sx={{ flex: 1 }}>
@@ -105,39 +107,7 @@ export default function ViewControls() {
               format={(v) => String(v)}
             />
           )}
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              Section plane (S)
-            </Typography>
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              <Select
-                size="small"
-                value={st.clipAxis}
-                onChange={(e) => st.set({ clipAxis: e.target.value as ClipAxis })}
-                sx={{ width: 90 }}
-              >
-                <MenuItem value="none">Off</MenuItem>
-                <MenuItem value="x">X</MenuItem>
-                <MenuItem value="y">Y</MenuItem>
-                <MenuItem value="z">Z</MenuItem>
-              </Select>
-              <FormControlLabel
-                disabled={st.clipAxis === "none"}
-                control={<Switch size="small" checked={st.clipFlip} onChange={(e) => st.set({ clipFlip: e.target.checked })} />}
-                label={<Typography variant="body2">Flip</Typography>}
-              />
-            </Stack>
-            {st.clipAxis !== "none" && (
-              <Slider
-                size="small"
-                min={0}
-                max={1}
-                step={0.002}
-                value={st.clipPosition}
-                onChange={(_, v) => st.set({ clipPosition: v as number })}
-              />
-            )}
-          </Box>
+          <CutPlanes />
           <Box>
             <Typography variant="caption" color="text.secondary">
               Camera
@@ -165,6 +135,98 @@ export default function ViewControls() {
         </Stack>
       </Collapse>
     </Paper>
+  );
+}
+
+const AXIS_COLOR: Record<Axis, string> = { x: "#e5534b", y: "#57ab5a", z: "#539bf5" };
+
+/** One cut plane per axis, with flip, position, caps and corner options. */
+function CutPlanes() {
+  const cuts = useViewer((s) => s.cuts);
+  const corner = useViewer((s) => s.cutCorner);
+  const caps = useViewer((s) => s.cutCaps);
+  const st = useViewer.getState();
+  const box = useSceneBox();
+  const enabled = AXES.filter((a) => cuts[a].enabled).length;
+  const mm = (axis: Axis, t: number) => {
+    const k = AXES.indexOf(axis);
+    const lo = box.min.getComponent(k);
+    const v = lo + t * (box.max.getComponent(k) - lo);
+    return `${+v.toPrecision(4)} mm`;
+  };
+  return (
+    <Box>
+      <Typography variant="caption" color="text.secondary">
+        Cut planes ({shortcutLabel("section")} on/off)
+      </Typography>
+      {AXES.map((axis) => {
+        const cut = cuts[axis];
+        return (
+          <Box key={axis}>
+            <Stack direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
+              <FormControlLabel
+                sx={{ mr: 0, flex: 1 }}
+                control={<Switch size="small" checked={cut.enabled} onChange={(e) => st.setCut(axis, { enabled: e.target.checked })} />}
+                label={
+                  <Typography variant="body2">
+                    <Box component="span" sx={{ color: AXIS_COLOR[axis], fontWeight: 600 }}>
+                      {axis.toUpperCase()}
+                    </Box>
+                    {cut.enabled && (
+                      <Box component="span" sx={{ color: "text.secondary", ml: 1, fontSize: 12 }}>
+                        {mm(axis, cut.position)}
+                      </Box>
+                    )}
+                  </Typography>
+                }
+              />
+              <Tooltip title={`Flip: cut away the ${cut.flip ? "high" : "low"} side instead (${shortcutLabel("sectionFlip")})`}>
+                <span>
+                  <ToggleButton
+                    value="flip"
+                    size="small"
+                    selected={cut.flip}
+                    disabled={!cut.enabled}
+                    onChange={() => st.setCut(axis, { flip: !cut.flip })}
+                    sx={{ p: 0.25 }}
+                    aria-label={`Flip ${axis.toUpperCase()} cut`}
+                  >
+                    <SwapHorizIcon fontSize="small" />
+                  </ToggleButton>
+                </span>
+              </Tooltip>
+            </Stack>
+            {cut.enabled && (
+              <Slider
+                size="small"
+                min={0}
+                max={1}
+                step={0.002}
+                value={cut.position}
+                onChange={(_, v) => st.setCut(axis, { position: v as number })}
+                sx={{ py: 0.75, color: AXIS_COLOR[axis] }}
+                slotProps={{ input: { "aria-label": `${axis.toUpperCase()} cut position` } }}
+              />
+            )}
+          </Box>
+        );
+      })}
+      <Stack direction="row" sx={{ justifyContent: "space-between" }}>
+        <Tooltip title={`Fill the cut faces of volumes with their colour (${shortcutLabel("caps")})`}>
+          <FormControlLabel
+            control={<Switch size="small" checked={caps} onChange={(e) => st.set({ cutCaps: e.target.checked })} />}
+            label={<Typography variant="body2">Caps</Typography>}
+          />
+        </Tooltip>
+        <Tooltip title={`With several planes, remove only the corner where all of them cut (${shortcutLabel("corner")})`}>
+          <FormControlLabel
+            disabled={enabled < 2}
+            control={<Switch size="small" checked={corner} onChange={(e) => st.set({ cutCorner: e.target.checked })} />}
+            label={<Typography variant="body2">Corner</Typography>}
+          />
+        </Tooltip>
+      </Stack>
+    </Box>
   );
 }
 

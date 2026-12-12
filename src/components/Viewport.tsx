@@ -1,12 +1,13 @@
 import { GizmoHelper, GizmoViewport, Grid, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { saveBytes } from "../api";
+import { type CapMesh, computeCaps, nodeBoxes } from "../caps";
 import { HIGHLIGHT_COLOR, SELECTION_COLOR } from "../colors";
-import { isNodeVisible, useViewer, type ViewDirection } from "../state/store";
-import type { NodeInfo } from "../types";
+import { AXES, isNodeVisible, useViewer, type ViewDirection } from "../state/store";
+import type { Axis, NodeInfo } from "../types";
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -33,7 +34,7 @@ function nodesBox(nodes: NodeInfo[], ids: Iterable<number>, geometries: THREE.Bu
 }
 
 /** Extent of the whole geometry, used for clipping, grid and axes. */
-function useSceneBox(): THREE.Box3 {
+export function useSceneBox(): THREE.Box3 {
   const scene = useViewer((s) => s.scene);
   return useMemo(() => {
     if (!scene) return new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
@@ -45,20 +46,37 @@ function useSceneBox(): THREE.Box3 {
   }, [scene]);
 }
 
-function useClipPlanes(): THREE.Plane[] {
+interface Clipping {
+  planes: THREE.Plane[];
+  /** Clip only where every plane clips (a corner cut-away), not where any does. */
+  intersection: boolean;
+}
+
+function useClipping(): Clipping {
   const box = useSceneBox();
-  const clipAxis = useViewer((s) => s.clipAxis);
-  const clipPosition = useViewer((s) => s.clipPosition);
-  const clipFlip = useViewer((s) => s.clipFlip);
+  const cuts = useViewer((s) => s.cuts);
+  const corner = useViewer((s) => s.cutCorner);
   return useMemo(() => {
-    if (clipAxis === "none") return [];
-    const k = clipAxis === "x" ? 0 : clipAxis === "y" ? 1 : 2;
-    const lo = box.min.getComponent(k);
-    const hi = box.max.getComponent(k);
-    const c = lo + clipPosition * (hi - lo);
-    const normal = new THREE.Vector3().setComponent(k, clipFlip ? 1 : -1);
-    return [new THREE.Plane(normal, clipFlip ? -c : c)];
-  }, [box, clipAxis, clipPosition, clipFlip]);
+    const planes: THREE.Plane[] = [];
+    AXES.forEach((axis, k) => {
+      const cut = cuts[axis];
+      if (!cut.enabled) return;
+      const lo = box.min.getComponent(k);
+      const hi = box.max.getComponent(k);
+      const c = lo + cut.position * (hi - lo);
+      // three.js keeps the side the normal points to
+      const normal = new THREE.Vector3().setComponent(k, cut.flip ? 1 : -1);
+      planes.push(new THREE.Plane(normal, cut.flip ? -c : c));
+    });
+    return { planes, intersection: corner && planes.length > 1 };
+  }, [box, cuts, corner]);
+}
+
+/** Whether a point is in the part of the scene removed by the cuts. */
+function isCutAway(clip: Clipping, p: THREE.Vector3): boolean {
+  if (!clip.planes.length) return false;
+  const out = (pl: THREE.Plane) => pl.distanceToPoint(p) < 0;
+  return clip.intersection ? clip.planes.every(out) : clip.planes.some(out);
 }
 
 /** All placed volumes, drawn as one InstancedMesh per distinct mesh. */
@@ -66,7 +84,7 @@ function SceneContent() {
   const scene = useViewer((s) => s.scene);
   const renderMode = useViewer((s) => s.renderMode);
   const opacity = useViewer((s) => s.opacity);
-  const clippingPlanes = useClipPlanes();
+  const clipping = useClipping();
   const invalidate = useThree((s) => s.invalidate);
 
   // Lit, flat-shaded surfaces for solid/transparent modes; unlit lines for
@@ -87,12 +105,14 @@ function SceneContent() {
     lit.transparent = renderMode === "transparent";
     lit.opacity = renderMode === "transparent" ? opacity : 1;
     lit.depthWrite = renderMode !== "transparent";
-    lit.clippingPlanes = clippingPlanes;
-    wire.clippingPlanes = clippingPlanes;
+    lit.clippingPlanes = clipping.planes;
+    wire.clippingPlanes = clipping.planes;
+    lit.clipIntersection = clipping.intersection;
+    wire.clipIntersection = clipping.intersection;
     lit.needsUpdate = true;
     wire.needsUpdate = true;
     invalidate();
-  }, [lit, wire, renderMode, opacity, clippingPlanes, invalidate]);
+  }, [lit, wire, renderMode, opacity, clipping, invalidate]);
   const material = renderMode === "wireframe" ? wire : lit;
 
   const groups = useMemo(() => {
@@ -111,7 +131,8 @@ function SceneContent() {
   if (!scene) return null;
   return (
     <group ref={groupRef}>
-      <Picker target={groupRef} clip={clippingPlanes} />
+      <Picker target={groupRef} clip={clipping} />
+      {renderMode !== "wireframe" && <Caps />}
       {groups.map(([gid, ids]) => (
         <InstancedVolumes
           key={`${scene.meta.generation}:${gid}`}
@@ -170,12 +191,128 @@ function InstancedVolumes(props: {
   );
 }
 
+/** Filled cross-sections of the visible volumes on every enabled cut plane. */
+function Caps() {
+  const scene = useViewer((s) => s.scene);
+  const enabled = useViewer((s) => s.cutCaps);
+  const cuts = useViewer((s) => s.cuts);
+  const hidden = useViewer((s) => s.hidden);
+  const hiddenMaterials = useViewer((s) => s.hiddenMaterials);
+  const displayDepth = useViewer((s) => s.displayDepth);
+  const nodeColors = useViewer((s) => s.coloring?.nodeColors);
+  const renderMode = useViewer((s) => s.renderMode);
+  const opacity = useViewer((s) => s.opacity);
+  const box = useSceneBox();
+  const clipping = useClipping();
+  const invalidate = useThree((s) => s.invalidate);
+  const boxes = useMemo(() => (scene ? nodeBoxes(scene) : []), [scene]);
+
+  const visible = useMemo(
+    () => (scene ? scene.meta.nodes.filter((n) => isNodeVisible(n, hidden, hiddenMaterials, displayDepth)).map((n) => n.id) : []),
+    [scene, hidden, hiddenMaterials, displayDepth],
+  );
+
+  // Recompute on every change while that is fast; when it is slow (large
+  // scenes), wait until the sliders pause and hide the stale caps meanwhile.
+  const [planes, setPlanes] = useState<{ axis: Axis; caps: CapMesh; clip: THREE.Plane[] }[]>([]);
+  const cost = useRef(0);
+  useEffect(() => {
+    if (!scene || !enabled || !nodeColors) {
+      setPlanes([]);
+      return;
+    }
+    const run = () => {
+      const t0 = performance.now();
+      setPlanes(compute());
+      cost.current = performance.now() - t0;
+    };
+    if (cost.current < 40) {
+      run();
+      return;
+    }
+    setPlanes([]);
+    const timer = setTimeout(run, 150);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, enabled, nodeColors, cuts, box, boxes, visible, clipping]);
+
+  const compute = () => {
+    if (!scene || !nodeColors) return [];
+    const on = AXES.filter((a) => cuts[a].enabled);
+    return on.map((axis) => {
+      const k = AXES.indexOf(axis);
+      const lo = box.min.getComponent(k);
+      const c = lo + cuts[axis].position * (box.max.getComponent(k) - lo);
+      const caps = computeCaps(scene, boxes, visible, k, c, (id) => nodeColors[id]);
+      // A cap is the boundary of the removed region on its plane, so the
+      // other planes trim it: outside their removed side normally, inside it
+      // for a corner cut.
+      const own = on.indexOf(axis);
+      const others = clipping.planes.filter((_, i) => i !== own);
+      return { axis, caps, clip: clipping.intersection ? others.map((p) => p.clone().negate()) : others };
+    });
+  };
+
+  useEffect(() => invalidate(), [planes, invalidate]);
+  return (
+    <>
+      {planes.map(({ axis, caps, clip }) => (
+        <CapPlane key={axis} caps={caps} clip={clip} transparent={renderMode === "transparent"} opacity={opacity} />
+      ))}
+    </>
+  );
+}
+
+function CapPlane(props: { caps: CapMesh; clip: THREE.Plane[]; transparent: boolean; opacity: number }) {
+  const { caps, clip, transparent, opacity } = props;
+  const geometry = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(caps.positions, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(caps.colors, 3));
+    caps.groups.forEach(([, start, count], i) => g.addGroup(start, count, i));
+    g.computeBoundingSphere();
+    return g;
+  }, [caps]);
+  // deeper volumes are pulled forward so they cover their mothers
+  const materials = useMemo(
+    () =>
+      caps.groups.map(
+        (_, i) =>
+          new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -4 * (i + 1),
+          }),
+      ),
+    [caps],
+  );
+  useEffect(() => {
+    for (const m of materials) {
+      m.clippingPlanes = clip;
+      m.transparent = transparent;
+      m.opacity = transparent ? opacity : 1;
+      m.depthWrite = !transparent;
+      m.needsUpdate = true;
+    }
+  }, [materials, clip, transparent, opacity]);
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      materials.forEach((m) => m.dispose());
+    },
+    [geometry, materials],
+  );
+  return <mesh geometry={geometry} material={materials} userData={{ faceNodes: caps.faceNodes }} />;
+}
+
 /**
  * Click picking. Raycasting happens only on click and double click (not on
  * every pointer move, as react-three-fiber's handlers would), which keeps
  * orbiting smooth with tens of thousands of instances.
  */
-function Picker({ target, clip }: { target: React.RefObject<THREE.Group | null>; clip: THREE.Plane[] }) {
+function Picker({ target, clip }: { target: React.RefObject<THREE.Group | null>; clip: Clipping }) {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const clipRef = useRef(clip);
@@ -191,11 +328,13 @@ function Picker({ target, clip }: { target: React.RefObject<THREE.Group | null>;
       raycaster.setFromCamera(ndc, camera);
       const clip = clipRef.current;
       for (const hit of raycaster.intersectObjects(target.current.children, false)) {
-        if (hit.instanceId === undefined) continue;
-        // ignore the part of the geometry removed by the section plane
-        if (clip.some((p) => p.distanceToPoint(hit.point) < 0)) continue;
+        // ignore the part of the geometry removed by the cut planes
+        if (isCutAway(clip, hit.point)) continue;
         const ids = hit.object.userData.nodeIds as number[] | undefined;
-        if (ids) return ids[hit.instanceId];
+        if (ids && hit.instanceId !== undefined) return ids[hit.instanceId];
+        // a cap: one node per triangle
+        const faces = hit.object.userData.faceNodes as Int32Array | undefined;
+        if (faces && hit.faceIndex != null) return faces[hit.faceIndex];
       }
       return null;
     };
@@ -233,7 +372,7 @@ function Overlays() {
   const scene = useViewer((s) => s.scene);
   const selected = useViewer((s) => s.selected);
   const highlighted = useViewer((s) => s.highlighted);
-  const clippingPlanes = useClipPlanes();
+  const clipping = useClipping();
   if (!scene) return null;
   const items: [number, string][] = highlighted.map((id) => [id, HIGHLIGHT_COLOR]);
   if (selected !== null) items.push([selected, SELECTION_COLOR]);
@@ -242,13 +381,13 @@ function Overlays() {
       {items.map(([id, color]) => {
         const n = scene.meta.nodes[id];
         if (!n || n.geometry === null) return null;
-        return <Outline key={`${id}:${color}`} node={n} geometry={scene.geometries[n.geometry]} color={color} clip={clippingPlanes} />;
+        return <Outline key={`${id}:${color}`} node={n} geometry={scene.geometries[n.geometry]} color={color} clip={clipping} />;
       })}
     </>
   );
 }
 
-function Outline(props: { node: NodeInfo; geometry: THREE.BufferGeometry; color: string; clip: THREE.Plane[] }) {
+function Outline(props: { node: NodeInfo; geometry: THREE.BufferGeometry; color: string; clip: Clipping }) {
   const matrix = useMemo(() => new THREE.Matrix4().fromArray(props.node.matrix), [props.node]);
   return (
     <mesh geometry={props.geometry} matrix={matrix} matrixAutoUpdate={false} renderOrder={1000} raycast={() => null}>
@@ -258,7 +397,8 @@ function Outline(props: { node: NodeInfo; geometry: THREE.BufferGeometry; color:
         depthTest={false}
         transparent
         opacity={0.9}
-        clippingPlanes={props.clip}
+        clippingPlanes={props.clip.planes}
+        clipIntersection={props.clip.intersection}
       />
     </mesh>
   );

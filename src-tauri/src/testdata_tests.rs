@@ -17,8 +17,9 @@ const OPTS: MeshOptions = MeshOptions { nslice: 16, nstack: 8 };
 /// The same files fail in pyg4ometry and in rsg4ometry's own sweep.
 const EXPECTED_FAILURES: &[(&str, &str)] = &[
     // `<!ENTITY ... SYSTEM>` include that is not in the test-data repository
-    ("gdml/203_entity.gdml", "No such file"),
-    ("gdml/G01/entity.gdml", "No such file"),
+    // (the OS wording of "file not found" differs, its error code does not)
+    ("gdml/203_entity.gdml", "(os error 2)"),
+    ("gdml/G01/entity.gdml", "(os error 2)"),
     // deliberately malformed
     ("gdml/300_malformed.gdml", "expected 'structure' tag"),
     // not a GDML document

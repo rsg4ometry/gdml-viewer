@@ -60,6 +60,10 @@ click **More info**, then **Run anyway**.
 * Mesh quality (nslice/nstack) and a maximum load depth can be set for very
   large geometries.
 * Light and dark themes.
+* About dialog (toolbar ? button or F1): the app, rsg4ometry, Tauri and
+  WebView versions, with a "Copy details" button for bug reports, links to
+  the repository, the MIT license, and the licenses of every bundled Rust
+  crate and JavaScript package.
 
 ### Keyboard shortcuts
 
@@ -74,6 +78,7 @@ click **More info**, then **Run anyway**.
 | U | Show everything |
 | 1 / 2 / 3 | Solid / transparent / wireframe |
 | Esc | Clear the selection and highlights |
+| F1 | About GDML Viewer |
 
 ## Building
 
@@ -173,7 +178,9 @@ src-tauri/src/lib.rs     Tauri commands: load_gdml, take_mesh_data, volume_detai
 src/api.ts               typed wrappers; turns the binary mesh buffer into BufferGeometries
 src/state/store.ts       zustand store: scene, visibility, selection, display options
 src/components/          Viewport (r3f), HierarchyTree, MaterialsPanel, PropertiesPanel,
-                         ViewControls, OverlapDialog, SettingsDialog, InfoPanel
+                         ViewControls, OverlapDialog, SettingsDialog, InfoPanel, AboutDialog
+scripts/licenses.ts      Vite plugin: lists the licenses of the shipped Rust crates
+                         (cargo metadata) and npm packages (package-lock.json)
 ```
 
 * `rsg4ometry::analysis::flatten` expands the world into placed volumes:

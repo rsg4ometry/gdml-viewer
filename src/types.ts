@@ -129,3 +129,15 @@ export interface OverlapResult {
 
 export type RenderMode = "solid" | "transparent" | "wireframe";
 export type ClipAxis = "none" | "x" | "y" | "z";
+
+export interface AppInfo {
+  name: string;
+  version: string;
+  commit: string | null;
+  rsg4ometry: string;
+  tauri: string;
+  webview: string | null;
+  os: string;
+  arch: string;
+  debug: boolean;
+}

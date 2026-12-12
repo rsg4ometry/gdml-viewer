@@ -4,6 +4,7 @@ import DarkModeIcon from "@mui/icons-material/DarkMode";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import FitScreenIcon from "@mui/icons-material/FitScreen";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutlineOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LayersIcon from "@mui/icons-material/Layers";
 import LightModeIcon from "@mui/icons-material/LightMode";
@@ -37,6 +38,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { exportFile, initialFile, loadGdml, takePendingOpen } from "./api";
+import AboutDialog from "./components/AboutDialog";
 import HierarchyTree from "./components/HierarchyTree";
 import InfoPanel from "./components/InfoPanel";
 import MaterialsPanel from "./components/MaterialsPanel";
@@ -66,6 +68,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [overlapOpen, setOverlapOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [leftWidth, setLeftWidth] = useState(340);
@@ -177,7 +180,10 @@ export default function App() {
       if (target.closest("input, textarea, [contenteditable=true]")) return;
       const st = useViewer.getState();
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === "o") {
+      if (e.key === "F1") {
+        e.preventDefault();
+        setAboutOpen(true);
+      } else if (mod && e.key.toLowerCase() === "o") {
         e.preventDefault();
         void openDialog();
       } else if (mod && e.key.toLowerCase() === "r") {
@@ -253,6 +259,9 @@ export default function App() {
           </ToolButton>
           <ToolButton title="Toggle properties panel" onClick={() => setRightOpen(!rightOpen)}>
             <ViewSidebarIcon />
+          </ToolButton>
+          <ToolButton title="About GDML Viewer (F1)" onClick={() => setAboutOpen(true)}>
+            <HelpOutlineIcon />
           </ToolButton>
         </Toolbar>
         {loading && (
@@ -342,6 +351,7 @@ export default function App() {
         }}
       />
       <OverlapDialog open={overlapOpen} onClose={() => setOverlapOpen(false)} />
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <Snackbar open={!!error} onClose={() => setError(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert severity="error" onClose={() => setError(null)} variant="filled" sx={{ maxWidth: 720, wordBreak: "break-word" }}>
           {error}
@@ -390,7 +400,7 @@ function EmptyState({ onOpen }: { onOpen: () => void }) {
           Open file…
         </Button>
         <Typography variant="caption" component="div" color="text.secondary" sx={{ mt: 2 }}>
-          Shortcuts: Ctrl+O open · A fit all · F fit selection · H hide · I isolate · U show all · 1/2/3 render mode
+          Shortcuts: Ctrl+O open · A fit all · F fit selection · H hide · I isolate · U show all · 1/2/3 render mode · F1 about
         </Typography>
       </Paper>
     </Box>

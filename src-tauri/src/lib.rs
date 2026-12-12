@@ -99,6 +99,39 @@ fn initial_file(state: State<'_, AppState>) -> Option<String> {
     std::env::args().skip(1).find(|a| !a.starts_with('-'))
 }
 
+/// Versions and build details for the About dialog.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    name: String,
+    version: String,
+    /// Short git commit the app was built from, if known.
+    commit: Option<String>,
+    rsg4ometry: String,
+    tauri: String,
+    webview: Option<String>,
+    os: String,
+    arch: String,
+    debug: bool,
+}
+
+#[tauri::command]
+fn app_info<R: tauri::Runtime>(app: AppHandle<R>) -> AppInfo {
+    let pkg = app.package_info();
+    let commit = env!("GDML_VIEWER_GIT_COMMIT");
+    AppInfo {
+        name: pkg.name.clone(),
+        version: pkg.version.to_string(),
+        commit: (!commit.is_empty()).then(|| commit.to_string()),
+        rsg4ometry: env!("GDML_VIEWER_RSG4OMETRY_VERSION").to_string(),
+        tauri: tauri::VERSION.to_string(),
+        webview: tauri::webview_version().ok(),
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        debug: cfg!(debug_assertions),
+    }
+}
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 struct KeyValue {
@@ -387,6 +420,7 @@ fn percent_decode(s: &str) -> Result<String, String> {
 /// Registers the backend state and commands (shared by the app and tests).
 fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.manage(AppState::default()).invoke_handler(tauri::generate_handler![
+        app_info,
         load_gdml,
         take_mesh_data,
         initial_file,
@@ -401,7 +435,7 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = with_commands(tauri::Builder::default().plugin(tauri_plugin_dialog::init()))
+    let app = with_commands(tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init()))
         .build(tauri::generate_context!())
         .expect("error while building the GDML viewer");
     app.run(|_handle, _event| {
@@ -477,6 +511,11 @@ mod tests {
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
         let json = |v: serde_json::Value| InvokeBody::Json(v);
         let none = tauri::http::HeaderMap::new;
+
+        let info: serde_json::Value = ipc(&webview, "app_info", json(serde_json::json!({})), none()).unwrap().deserialize().unwrap();
+        assert_eq!(info["tauri"], tauri::VERSION);
+        assert!(info["rsg4ometry"].as_str().unwrap().starts_with("0."), "{info}");
+        assert_eq!(info["os"], std::env::consts::OS);
 
         // nothing loaded yet
         assert!(ipc(&webview, "volume_details", json(serde_json::json!({ "id": 0 })), none()).is_err());

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as THREE from "three";
 import type {
+  AppInfo,
   LoadOptions,
   OverlapResult,
   SceneMeta,
@@ -47,3 +48,5 @@ export const exportFile = (path: string, skipWorld: boolean) =>
 
 export const saveBytes = (path: string, bytes: Uint8Array) =>
   invoke<void>("save_bytes", bytes, { headers: { path: encodeURIComponent(path) } });
+
+export const appInfo = () => invoke<AppInfo>("app_info");

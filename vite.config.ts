@@ -1,11 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { thirdPartyLicenses } from "./scripts/licenses.ts";
 
 const host = process.env.TAURI_DEV_HOST;
 
 // https://v2.tauri.app/start/frontend/vite/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), thirdPartyLicenses(fileURLToPath(new URL(".", import.meta.url)))],
   clearScreen: false,
   server: {
     port: 1420,

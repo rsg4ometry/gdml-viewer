@@ -41,6 +41,7 @@ import type { AppInfo } from "../types";
 const REPO = "https://github.com/rsg4ometry/gdml-viewer";
 
 const LINKS: [string, string][] = [
+  ["Website", "https://rsg4ometry.github.io/gdml-viewer/"],
   ["Source code", REPO],
   ["Releases", `${REPO}/releases`],
   ["Report an issue", `${REPO}/issues`],

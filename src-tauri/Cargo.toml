@@ -3,6 +3,8 @@ name = "gdml-viewer"
 version = "0.1.1"
 description = "Cross-platform 3D viewer for GDML (Geant4) geometry, powered by rsg4ometry"
 license = "MIT"
+homepage = "https://rsg4ometry.github.io/gdml-viewer/"
+repository = "https://github.com/rsg4ometry/gdml-viewer"
 edition = "2021"
 rust-version = "1.92"
 # pyg4ometry test data (git submodule), used by the tests only

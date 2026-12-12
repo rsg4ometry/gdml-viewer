@@ -19,6 +19,7 @@ geometry files. It runs on Linux, Windows and macOS.
 ## Download
 
 Get the installer for your system from the
+**[website](https://rsg4ometry.github.io/gdml-viewer/)** or the
 **[latest release](https://github.com/rsg4ometry/gdml-viewer/releases/latest)**:
 
 | System | File |
@@ -168,6 +169,22 @@ fix it, delete the draft release and the tag, and push the tag again.
 
 The installers are not code-signed. macOS Gatekeeper and Windows SmartScreen
 warn when they are first opened.
+
+### Website
+
+The page in `site/` is published to
+[rsg4ometry.github.io/gdml-viewer](https://rsg4ometry.github.io/gdml-viewer/)
+by `.github/workflows/pages.yml` each time a release is published, with
+download buttons for that release. Run the workflow from the Actions tab to
+publish changes to the page between releases. To preview it locally:
+
+```sh
+scripts/build-site.sh && python3 -m http.server -d _site
+```
+
+Without a `release.json` the preview asks the GitHub API for the latest
+release. Before the first deployment, set Settings → Pages → Source to
+"GitHub Actions".
 
 ## Architecture
 

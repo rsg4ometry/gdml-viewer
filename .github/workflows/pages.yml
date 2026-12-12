@@ -1,0 +1,62 @@
+name: pages
+
+# Publishes the website in site/ to GitHub Pages, with download links for the
+# latest release. release.yml calls this after it publishes a release (events
+# caused by GITHUB_TOKEN, such as that release, don't start workflows on their
+# own). It also runs for releases published by hand, and on demand.
+#
+# One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
+
+on:
+  workflow_call:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Describe the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # "latest" is the newest published release that is not a pre-release.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{
+                tag: .tag_name,
+                url: .html_url,
+                publishedAt: .published_at,
+                assets: [.assets[] | {name, url: .browser_download_url, size}]
+              }' > "$RUNNER_TEMP/release.json"; then
+            cat "$RUNNER_TEMP/release.json"
+          else
+            echo "::warning::No published release yet; the page will link to the releases list."
+            rm -f "$RUNNER_TEMP/release.json"
+          fi
+
+      - name: Assemble the site
+        run: RELEASE_JSON="$RUNNER_TEMP/release.json" scripts/build-site.sh _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

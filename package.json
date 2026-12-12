@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.1",
   "license": "MIT",
+  "homepage": "https://rsg4ometry.github.io/gdml-viewer/",
   "type": "module",
   "scripts": {
     "dev": "vite",

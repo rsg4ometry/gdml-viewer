@@ -2,7 +2,8 @@ name: release
 
 # Pushing a tag such as v0.2.0 builds the app on every platform and publishes
 # the installers as a GitHub release. Tags with a suffix (v0.2.0-rc.1) are
-# published as pre-releases.
+# published as pre-releases. Once published, the website is updated through
+# pages.yml.
 
 on:
   push:
@@ -122,3 +123,11 @@ jobs:
         run: |
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/${{ needs.create-release.outputs.release_id }}" \
             -F draft=false --silent
+
+  website:
+    needs: publish-release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

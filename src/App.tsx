@@ -7,6 +7,7 @@ import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutlineOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import KeyboardIcon from "@mui/icons-material/KeyboardOutlined";
+import PaletteIcon from "@mui/icons-material/PaletteOutlined";
 import LayersIcon from "@mui/icons-material/Layers";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -367,7 +368,19 @@ export default function App() {
           <ToolButton title={`${darkMode ? "Light theme" : "Dark theme"} (${shortcutLabel("theme")})`} onClick={() => set({ darkMode: !darkMode })}>
             {darkMode ? <LightModeIcon /> : <DarkModeIcon />}
           </ToolButton>
-          <ToolButton title={`Toggle properties panel (${shortcutLabel("toggleRight")})`} onClick={() => setRightOpen(!rightOpen)}>
+          <ToolButton
+            title={`${showLegend ? "Hide" : "Show"} the colour legend (${shortcutLabel("toggleLegend")})`}
+            onClick={() => set({ showLegend: !showLegend })}
+            active={showLegend}
+            disabled={!scene}
+          >
+            <PaletteIcon />
+          </ToolButton>
+          <ToolButton
+            title={`${rightOpen ? "Hide" : "Show"} the properties panel (${shortcutLabel("toggleRight")})`}
+            onClick={() => setRightOpen(!rightOpen)}
+            active={rightOpen}
+          >
             <ViewSidebarIcon />
           </ToolButton>
           <ToolButton title={`Keyboard shortcuts (${shortcutLabel("help")})`} onClick={() => setShortcutsOpen(true)}>
@@ -520,13 +533,23 @@ function ToolButton(props: {
   title: string;
   onClick: (e: React.MouseEvent<HTMLElement>) => void;
   disabled?: boolean;
+  /** For toggles: highlighted while on. */
+  active?: boolean;
   buttonRef?: React.Ref<HTMLButtonElement>;
   children: React.ReactNode;
 }) {
   return (
     <Tooltip title={props.title}>
       <span>
-        <IconButton size="small" ref={props.buttonRef} onClick={props.onClick} disabled={props.disabled} aria-label={props.title}>
+        <IconButton
+          size="small"
+          ref={props.buttonRef}
+          onClick={props.onClick}
+          disabled={props.disabled}
+          aria-label={props.title}
+          aria-pressed={props.active}
+          color={props.active ? "primary" : "default"}
+        >
           {props.children}
         </IconButton>
       </span>

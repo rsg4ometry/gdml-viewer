@@ -52,7 +52,8 @@ click **More info**, then **Run anyway**.
   daughter of the world with everything inside it), hierarchy depth, material
   density (logarithmic scale) or a single colour. A legend over the 3D view
   lists the colours: pick any of them, show or hide a whole category, or
-  reset them.
+  reset them. The palette button in the toolbar (or L) shows and hides the
+  legend.
 * Properties panel: logical volume, solid type and evaluated parameters, the
   world-frame placement, material composition and auxiliary info. A button
   computes the solid volume, its mass and the mass including daughters.

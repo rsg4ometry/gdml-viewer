@@ -7,6 +7,12 @@ the GitHub release (UTC).
 
 ## [Unreleased]
 
+### Added
+
+- A palette button in the toolbar shows and hides the colour legend, so it
+  can be brought back without knowing the L shortcut. It and the properties
+  panel button are highlighted while their panel is shown.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

@@ -25,7 +25,7 @@ export interface Shortcut {
 export const SHORTCUTS: Shortcut[] = [
   { id: "open", group: "File", keys: ["Mod+O"], description: "Open a GDML file" },
   { id: "reload", group: "File", keys: ["Mod+R", "F5"], description: "Reload the file" },
-  { id: "export", group: "File", keys: ["Mod+E"], description: "Export (STL, OBJ, PLY, VTK, GDML)" },
+  { id: "export", group: "File", keys: ["Mod+E"], description: "Export (STL, OBJ, PLY, VTK, glTF, GDML)" },
   { id: "screenshot", group: "File", keys: ["Mod+Shift+S"], description: "Save a screenshot" },
   { id: "meshing", group: "File", keys: ["Mod+,"], description: "Meshing options" },
   { id: "overlaps", group: "File", keys: ["Mod+Shift+O"], description: "Check overlaps" },

@@ -74,6 +74,11 @@ click **More info**, then **Run anyway**.
   optionally, coplanar surfaces. Click a finding to highlight its volumes.
 * Export to STL, OBJ, PLY or VTK, or re-write the GDML through rsg4ometry.
   Save PNG screenshots.
+* Export to glTF (`.glb` or `.gltf`) for Blender, web viewers and
+  presentations: the visible volumes in the colours and transparency shown,
+  as a node tree that mirrors the placement hierarchy (each node carries its
+  path, logical volume, material and solid as extras). Placements of the same
+  mesh share one copy of it, and the scene is in metres, the glTF unit.
 * Mesh quality (nslice/nstack) and a maximum load depth can be set for very
   large geometries.
 * Light and dark themes.
@@ -99,7 +104,7 @@ between the toolbar, panels and controls.
 |---|---|
 | `Ctrl/Cmd+O` | Open a GDML file |
 | `Ctrl/Cmd+R` or `F5` | Reload the file |
-| `Ctrl/Cmd+E` | Export (STL, OBJ, PLY, VTK, GDML) |
+| `Ctrl/Cmd+E` | Export (STL, OBJ, PLY, VTK, glTF, GDML) |
 | `Ctrl/Cmd+Shift+S` | Save a screenshot |
 | `Ctrl/Cmd+,` | Meshing options |
 | `Ctrl/Cmd+Shift+O` | Check overlaps |
@@ -368,6 +373,7 @@ src-tauri/src/lib.rs     Tauri commands: load_gdml, take_mesh_data, volume_detai
 src/api.ts               typed wrappers; turns the binary mesh buffer into BufferGeometries
 src/state/store.ts       zustand store: scene, visibility, selection, colouring, display options
 src/coloring.ts          colour-by modes: per-volume colours and the legend
+src/gltf.ts              glTF/GLB writer for the scene as shown
 src/caps.ts              cut-plane caps: mesh/plane cross-sections, outlines and triangulation
 src/shortcuts.ts         keyboard shortcut table, used by the key handler and the shortcuts dialog
 src/components/          Viewport (r3f), HierarchyTree, MaterialsPanel, PropertiesPanel,

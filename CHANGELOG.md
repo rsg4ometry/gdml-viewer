@@ -9,6 +9,12 @@ the GitHub release (UTC).
 
 ### Added
 
+- Export to glTF, binary (`.glb`) or JSON (`.gltf`): the visible volumes in
+  the colours and transparency shown, as a node tree that mirrors the
+  placement hierarchy, with each volume's path, logical volume, material and
+  solid stored as node extras. Placements of the same mesh share it, and the
+  scene is scaled to metres. Volumes drawn as wireframes are written as
+  surfaces, since glTF has no wireframe material.
 - A palette button in the toolbar shows and hides the colour legend, so it
   can be brought back without knowing the L shortcut. It and the properties
   panel button are highlighted while their panel is shown.

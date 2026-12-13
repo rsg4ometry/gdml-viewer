@@ -39,7 +39,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { exportFile, initialFile, loadGdml, quit, takePendingOpen } from "./api";
+import { exportFile, initialFile, loadGdml, quit, saveBytes, takePendingOpen, type LoadedScene } from "./api";
+import { exportGlb, exportGltf } from "./gltf";
 import AboutDialog from "./components/AboutDialog";
 import ColorLegend from "./components/ColorLegend";
 import HierarchyTree from "./components/HierarchyTree";
@@ -52,7 +53,7 @@ import ShortcutsDialog, { Keys } from "./components/ShortcutsDialog";
 import ViewControls from "./components/ViewControls";
 import Viewport from "./components/Viewport";
 import { displayKeys, findShortcut, shortcutLabel } from "./shortcuts";
-import { isNodeVisible, subtree, useViewer } from "./state/store";
+import { isNodeVisible, styleOf, subtree, useViewer } from "./state/store";
 import type { Axis, CutPlane, LoadOptions, Progress } from "./types";
 
 const EXPORTS: [string, string, string][] = [
@@ -60,6 +61,8 @@ const EXPORTS: [string, string, string][] = [
   ["obj", "Wavefront OBJ", "One object per volume"],
   ["ply", "PLY mesh", ""],
   ["vtk", "VTK polydata", "For ParaView"],
+  ["glb", "glTF binary", "Visible volumes in their colours, with the hierarchy"],
+  ["gltf", "glTF", "As .glb, but JSON with the data embedded"],
   ["gdml", "GDML", "Re-written by rsg4ometry"],
 ];
 
@@ -137,7 +140,8 @@ export default function App() {
     if (!path) return;
     try {
       setNotice(`Exporting ${path}…`);
-      await exportFile(path, true);
+      if (ext === "glb" || ext === "gltf") await saveBytes(path, gltfBytes(scene, ext));
+      else await exportFile(path, true);
       setNotice(`Exported ${path}`);
     } catch (e) {
       setError(`Export failed: ${e}`);
@@ -501,6 +505,20 @@ export default function App() {
 }
 
 const st = () => useViewer.getState();
+
+/** The scene as shown, as glTF: visible volumes, current colours and opacity. */
+function gltfBytes(scene: LoadedScene, ext: "glb" | "gltf"): Uint8Array {
+  const s = st();
+  const nodes = scene.meta.nodes;
+  const opts = {
+    visible: (id: number) => isNodeVisible(nodes[id], s.hidden, s.hiddenMaterials, s.displayDepth),
+    color: (id: number) => s.coloring?.nodeColors[id] ?? "#cccccc",
+    // glTF has no wireframes: those volumes are written as surfaces
+    opacity: (id: number) => (styleOf(id, s.volumeStyles, s.renderMode) === "transparent" ? s.opacity : 1),
+    generator: "GDML Viewer",
+  };
+  return ext === "glb" ? exportGlb(scene, opts) : exportGltf(scene, opts);
+}
 const maxDepth = () => st().scene?.meta.stats.maxDepth ?? 0;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const round2 = (v: number) => Math.round(v * 100) / 100;
